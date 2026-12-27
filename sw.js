@@ -4,7 +4,7 @@
  */
 "use strict";
 
-var CACHE_NAME = "toxicvein-shell-v2";
+var CACHE_NAME = "toxicvein-shell-v3";
 var SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -55,6 +55,9 @@ self.addEventListener("fetch", function(event) {
 
   // Only handle same-origin requests; never intercept Supabase/external APIs
   if (url.origin !== self.location.origin) return;
+
+  // Never cache APK downloads or version checks (always fetch fresh)
+  if (/\.apk$/i.test(url.pathname) || /\/version\.json$/i.test(url.pathname)) return;
 
   // Navigation requests: network-first, fall back to cached shell offline
   if (req.mode === "navigate") {

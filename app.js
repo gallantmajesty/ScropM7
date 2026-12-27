@@ -22,11 +22,15 @@ var cloud = {
 var rulesDirty = false;
 var lastSyncAttempt = 0;
 
+var apkUaMatch = (navigator.userAgent || "").match(/ToxicVeinAPK\/(\d+)/);
+var installedApkCode = apkUaMatch ? parseInt(apkUaMatch[1], 10) : 0;
+var isNativeApp = installedApkCode > 0 || !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 var els = {};
 ["modeBadge","syncBadge","statusDot","statusText","statusMeta","joinAddress","playersOnline","ramUsed",
  "whoAmI","joinInput","startBtn","stopBtn","actionMsg","memberList",
  "ruleMaxPlayers","ruleViewDistance","ruleSimDistance","ruleBackups","ruleOnlyListed","ruleAutoUpload",
- "ruleSelfTpOff","ruleNoDeathPos","saveRulesBtn","rulesSaved","cmdType","cmdText","sendCmdBtn","cmdQueue","activityLog"
+ "ruleSelfTpOff","ruleNoDeathPos","saveRulesBtn","rulesSaved","cmdType","cmdText","sendCmdBtn","cmdQueue","activityLog",
+ "downloadWrap","appVersionTag","updateBanner","updateBannerText","updateBannerLink"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
 MEMBERS.forEach(function(m){
@@ -385,7 +389,35 @@ document.addEventListener("visibilitychange", function(){
 });
 window.addEventListener("online", sync);
 
-/* ---------- PWA ---------- */
+/* ---------- live updates & PWA ---------- */
+
+function checkAppVersion(){
+  fetch("./version.json?t=" + Date.now(), {cache:"no-store"})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(v){
+      if(!v) return;
+      if(els.appVersionTag && v.apkVersion){
+        els.appVersionTag.textContent = "v" + v.apkVersion + " • Live auto-updating";
+      }
+      if(els.downloadWrap && isNativeApp){
+        els.downloadWrap.style.display = "none";
+      }
+      if(els.updateBanner && isNativeApp && v.apkVersionCode && installedApkCode > 0 && Number(v.apkVersionCode) > installedApkCode){
+        els.updateBanner.hidden = false;
+        if(els.updateBannerText){
+          els.updateBannerText.textContent = "New Android APK update (v" + (v.apkVersion || v.apkVersionCode) + ") is ready.";
+        }
+        if(els.updateBannerLink && v.apkUrl){
+          els.updateBannerLink.href = v.apkUrl;
+        }
+      }
+    })
+    .catch(function(){});
+}
+
+if(isNativeApp && els.downloadWrap){
+  els.downloadWrap.style.display = "none";
+}
 
 if("serviceWorker" in navigator){
   window.addEventListener("load", function(){
@@ -393,5 +425,6 @@ if("serviceWorker" in navigator){
   });
 }
 
+checkAppVersion();
 sync();
 })();
