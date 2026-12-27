@@ -1,15 +1,7 @@
 (function(){
 "use strict";
 
-var MEMBERS = [
-  {name:"Gallantmjy", tag:"Owner"},
-  {name:"NOTYOURTYPE2447", tag:"Co-op"},
-  {name:"Sumitmmm", tag:"Friend"},
-  {name:"Smithyboi2000", tag:"Friend"},
-  {name:"FunnyShelf2146", tag:"Friend"}
-];
-var OWNER = "Gallantmjy";
-var COOP = ["Gallantmjy","NOTYOURTYPE2447"];
+var DEFAULT_JOIN = "analyzing-demographic.tun.ply.gg:19132";
 var cfg = window.TV_CONFIG || {};
 var cloudOn = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
 var POLL_MS = 4000;
@@ -17,27 +9,18 @@ var STALE_MS = 90000;
 
 var cloud = {
   ok:false, lastSync:null, error:"",
-  status:null, rules:null, sessions:[], commands:[]
+  status:null, rules:null, sessions:[]
 };
-var rulesDirty = false;
-var lastSyncAttempt = 0;
 
 var apkUaMatch = (navigator.userAgent || "").match(/ToxicVeinAPK\/(\d+)/);
 var installedApkCode = apkUaMatch ? parseInt(apkUaMatch[1], 10) : 0;
 var isNativeApp = installedApkCode > 0 || !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+
 var els = {};
 ["modeBadge","syncBadge","statusDot","statusText","statusMeta","joinAddress","playersOnline","ramUsed",
- "whoAmI","joinInput","startBtn","stopBtn","actionMsg","memberList",
- "ruleMaxPlayers","ruleViewDistance","ruleSimDistance","ruleBackups","ruleOnlyListed","ruleAutoUpload",
- "ruleSelfTpOff","ruleNoDeathPos","saveRulesBtn","rulesSaved","cmdType","cmdText","sendCmdBtn","cmdQueue","activityLog",
+ "playerNames","startBtn","stopBtn","copyAddrBtn","actionMsg","memberList",
  "downloadWrap","appVersionTag","updateBanner","updateBannerText","updateBannerLink"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
-
-MEMBERS.forEach(function(m){
-  var o = document.createElement("option");
-  o.value = m.name; o.textContent = m.name;
-  els.whoAmI.appendChild(o);
-});
 
 function esc(s){
   return String(s == null ? "" : s)
@@ -56,11 +39,6 @@ function fmtDateTime(d){
   var dt = new Date(d);
   if(isNaN(dt.getTime())) return "Never";
   return dt.toLocaleString();
-}
-function fmtTime(d){
-  var dt = new Date(d);
-  if(isNaN(dt.getTime())) return "";
-  return dt.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
 }
 function fmtRam(mb){
   mb = Number(mb) || 0;
@@ -97,29 +75,6 @@ function sbInsert(table, body){
     body: JSON.stringify(body)
   }).then(function(r){ if(!r.ok) throw new Error("Database write failed ("+r.status+")"); return true; });
 }
-function sbPatch(path, body){
-  return fetch(sbUrl(path), {
-    method:"PATCH",
-    headers: sbHeaders({"Prefer":"return=minimal"}),
-    body: JSON.stringify(body)
-  }).then(function(r){ if(!r.ok) throw new Error("Database update failed ("+r.status+")"); return true; });
-}
-
-/* ---------- rendering ---------- */
-
-function renderRules(force){
-  var r = cloud.rules;
-  if(!r) return;
-  if(rulesDirty && !force) return;
-  els.ruleMaxPlayers.value = r.max_players;
-  els.ruleViewDistance.value = r.view_distance;
-  els.ruleSimDistance.value = r.sim_distance;
-  els.ruleBackups.value = r.keep_backups;
-  els.ruleOnlyListed.checked = !!r.only_listed_hosts;
-  els.ruleAutoUpload.checked = !!r.auto_upload;
-  els.ruleSelfTpOff.checked = !!r.selftp_default_off;
-  els.ruleNoDeathPos.checked = !!r.block_deathpos;
-}
 
 function currentHost(){
   var st = cloud.status;
@@ -130,6 +85,41 @@ function isStale(){
   if(!st || !st.is_hosting || !st.heartbeat_at) return false;
   return (Date.now() - new Date(st.heartbeat_at).getTime()) > STALE_MS;
 }
+function parsePlayerNames(st){
+  if(!st) return [];
+  var raw = st.players_list;
+  if(Array.isArray(raw)) return raw.filter(Boolean).map(String);
+  if(typeof raw === "string" && raw.trim()){
+    return raw.split(",").map(function(x){ return x.trim(); }).filter(Boolean);
+  }
+  return [];
+}
+function getActiveJoinAddress(){
+  var st = cloud.status;
+  return (st && st.join_address) ? st.join_address : DEFAULT_JOIN;
+}
+
+/* ---------- rendering ---------- */
+
+function renderPlayers(host, onlineCount){
+  if(!els.playerNames) return;
+  if(!host){
+    els.playerNames.innerHTML = '<span class="chip muted-chip">No players online</span>';
+    return;
+  }
+  var names = parsePlayerNames(cloud.status);
+  if(names.length){
+    els.playerNames.innerHTML = names.map(function(n){
+      return '<span class="chip live-chip">'+esc(n)+'</span>';
+    }).join("");
+    return;
+  }
+  if(onlineCount > 0){
+    els.playerNames.innerHTML = '<span class="chip muted-chip">'+esc(onlineCount)+' online (names syncing...)</span>';
+  } else {
+    els.playerNames.innerHTML = '<span class="chip muted-chip">No players online</span>';
+  }
+}
 
 function renderStatus(){
   var st = cloud.status;
@@ -137,6 +127,7 @@ function renderStatus(){
   var host = currentHost();
   var stale = isStale();
   var maxPlayers = ru ? ru.max_players : 5;
+  var onlineCount = host && st && st.players_online != null ? Number(st.players_online) || 0 : 0;
 
   els.modeBadge.textContent = cloudOn ? (cloud.ok ? "LIVE • CLOUD ON" : "CLOUD OFFLINE") : "NO DATABASE CONFIG";
   els.syncBadge.textContent = !cloudOn ? "Sync: off"
@@ -155,15 +146,16 @@ function renderStatus(){
     els.statusMeta.textContent = "Last heartbeat: "+fmtDateTime(st.heartbeat_at)+". The host lock will free after 90 seconds without heartbeat.";
   } else if(host){
     els.statusText.textContent = host+" is hosting ToxicVein";
-    els.statusMeta.textContent = "Started "+fmtDateTime(st.started_at)+". Friends join with the tunnel address below.";
+    els.statusMeta.textContent = "Started "+fmtDateTime(st.started_at)+". Copy the address below to join.";
   } else {
     els.statusText.textContent = "Offline. No one is hosting.";
-    els.statusMeta.textContent = "Open the host agent on the host phone and press Request host start.";
+    els.statusMeta.textContent = "Press Start hosting to wake the active host device.";
   }
 
-  els.joinAddress.textContent = host && st.join_address ? st.join_address : (host ? "Publishing..." : "—");
-  els.playersOnline.textContent = (host && st.players_online != null ? st.players_online : 0) + " / " + maxPlayers;
+  els.joinAddress.textContent = getActiveJoinAddress();
+  els.playersOnline.textContent = onlineCount + " / " + maxPlayers;
   els.ramUsed.textContent = host ? fmtRam(st.ram_mb) : "—";
+  renderPlayers(host, onlineCount);
 
   els.startBtn.disabled = !cloudOn || !cloud.ok || (!!host && !stale);
   els.stopBtn.disabled = !cloudOn || !cloud.ok || !host;
@@ -172,6 +164,7 @@ function renderStatus(){
 function sessionMinutes(s, host){
   if(typeof s.duration_min === "number" && s.duration_min !== null) return s.duration_min;
   var a = new Date(s.started_at).getTime();
+  if(isNaN(a)) return 0;
   if(s.ended_at){
     var b = new Date(s.ended_at).getTime();
     return Math.max(0, (b-a)/60000);
@@ -182,78 +175,54 @@ function sessionMinutes(s, host){
 
 function renderMembers(){
   var host = currentHost();
-  var totals = {}, last = {};
-  MEMBERS.forEach(function(m){ totals[m.name] = 0; });
-  cloud.sessions.forEach(function(s){
+  var totals = {};
+  var last = {};
+  var sessionsCount = {};
+
+  (cloud.sessions || []).forEach(function(s){
     if(!s || !s.host_name) return;
-    totals[s.host_name] = (totals[s.host_name] || 0) + sessionMinutes(s, host);
+    var name = String(s.host_name);
+    totals[name] = (totals[name] || 0) + sessionMinutes(s, host);
+    sessionsCount[name] = (sessionsCount[name] || 0) + 1;
     var t = s.ended_at || s.started_at;
-    if(!last[s.host_name] || new Date(t) > new Date(last[s.host_name])) last[s.host_name] = t;
+    if(t && (!last[name] || new Date(t) > new Date(last[name]))) last[name] = t;
   });
-  els.memberList.innerHTML = MEMBERS.map(function(m){
-    var live = host === m.name;
-    var mins = totals[m.name] || 0;
-    var lastText = last[m.name] ? fmtDateTime(last[m.name]) : "Never yet";
-    var right = live ? ("Hosting now • RAM "+fmtRam(cloud.status.ram_mb)) : "Offline";
+
+  // Include current live host even if its session row hasn't synced yet
+  if(host && totals[host] == null){
+    totals[host] = 0;
+    sessionsCount[host] = 1;
+    last[host] = cloud.status && cloud.status.started_at ? cloud.status.started_at : new Date().toISOString();
+  }
+
+  var names = Object.keys(totals).sort(function(a, b){
+    if(a === host && b !== host) return -1;
+    if(b === host && a !== host) return 1;
+    return (totals[b] || 0) - (totals[a] || 0);
+  });
+
+  if(!names.length){
+    els.memberList.innerHTML = '<div class="member empty-member"><div class="meta">No hosting sessions yet. Contributor names and time appear here automatically in real time when someone hosts.</div></div>';
+    return;
+  }
+
+  els.memberList.innerHTML = names.map(function(name){
+    var live = host === name;
+    var mins = totals[name] || 0;
+    var count = sessionsCount[name] || 0;
+    var lastText = last[name] ? fmtDateTime(last[name]) : "Now";
+    var right = live ? ("Hosting now • RAM "+fmtRam(cloud.status && cloud.status.ram_mb)) : (count+" session"+(count===1?"":"s"));
     return '<div class="member'+(live?' live':'')+'">'
-      + '<div><strong>'+esc(m.name)+'</strong> <span class="tag">'+esc(m.tag)+'</span>'
+      + '<div><strong>'+esc(name)+'</strong>'
       + (live ? ' <span class="tag live-tag">HOSTING NOW</span>' : '')
       + '<div class="meta">Total hosted: '+esc(fmtMinutes(mins))+' • Last hosted: '+esc(lastText)+'</div></div>'
       + '<div class="meta">'+esc(right)+'</div></div>';
   }).join("");
 }
 
-function cmdText(c){
-  if(c === "HOST_START") return "Request host start";
-  if(c === "HOST_STOP") return "Request host stop and upload world";
-  if(c === "save-all") return "Save world";
-  if(c === "day") return "Set day (co-op)";
-  if(c === "clearweather") return "Clear weather (co-op)";
-  if(c === "reload-rules") return "Reload saved rules";
-  if(c.indexOf("say:") === 0) return "Server message: "+c.slice(4);
-  return c;
-}
-function statusText(s){
-  if(s === "executed") return "done";
-  if(s === "failed") return "rejected";
-  if(s === "ignored") return "ignored";
-  return "waiting for host phone";
-}
-
-function renderCommands(){
-  var list = cloud.commands || [];
-  if(!list.length){
-    els.cmdQueue.innerHTML = "<li>No commands queued yet.</li>";
-    return;
-  }
-  els.cmdQueue.innerHTML = list.map(function(c){
-    return '<li>'+esc(fmtDateTime(c.created_at))+' • '+esc(c.issued_by)+' • '+esc(cmdText(c.command_text))
-      + '<span class="st"> • '+esc(statusText(c.status))+'</span></li>';
-  }).join("");
-}
-
-function renderActivity(){
-  var items = [];
-  (cloud.sessions || []).forEach(function(s){
-    if(s.started_at) items.push({t:s.started_at, text:s.host_name+" started hosting"});
-    if(s.ended_at) items.push({t:s.ended_at, text:s.host_name+" stopped hosting ("+fmtMinutes(sessionMinutes(s, currentHost()))+")"});
-  });
-  (cloud.commands || []).forEach(function(c){
-    items.push({t:c.created_at, text:"Command: "+cmdText(c.command_text)+" • "+c.issued_by+" • "+statusText(c.status)});
-  });
-  items.sort(function(a,b){ return new Date(b.t) - new Date(a.t); });
-  items = items.slice(0, 25);
-  els.activityLog.innerHTML = items.length
-    ? items.map(function(i){ return "<li>"+esc(fmtDateTime(i.t))+" - "+esc(i.text)+"</li>"; }).join("")
-    : "<li>No activity yet.</li>";
-}
-
 function renderAll(){
   renderStatus();
   renderMembers();
-  renderCommands();
-  renderActivity();
-  renderRules(false);
 }
 
 /* ---------- actions ---------- */
@@ -262,18 +231,14 @@ function setMsg(text, bad){
   els.actionMsg.textContent = text || "";
   els.actionMsg.className = "action-msg" + (bad ? " bad" : "");
 }
-function setSaved(text){
-  els.rulesSaved.textContent = text || "";
-}
 
 els.startBtn.addEventListener("click", function(){
-  var who = els.whoAmI.value;
   if(!cloudOn || !cloud.ok){ setMsg("Cloud database is not connected.", true); return; }
   if(currentHost() && !isStale()){ setMsg("Start blocked. "+currentHost()+" is already hosting.", true); return; }
   els.startBtn.disabled = true;
-  sbInsert("tv_commands", {command_text:"HOST_START", issued_by:who, status:"queued"})
+  sbInsert("tv_commands", {command_text:"HOST_START", issued_by:"host", status:"queued"})
     .then(function(){
-      setMsg("Start request sent for "+who+". Open the host agent on "+who+"'s phone if it is not listening.");
+      setMsg("Start request sent. Waiting for the host device to claim the lock and boot the server.");
       return sync();
     })
     .catch(function(e){ setMsg(e.message, true); renderStatus(); });
@@ -281,93 +246,43 @@ els.startBtn.addEventListener("click", function(){
 
 els.stopBtn.addEventListener("click", function(){
   var host = currentHost();
-  var who = els.whoAmI.value;
   if(!host){ return; }
-  if(who !== host && who !== OWNER){
-    setMsg("Only the current host ("+host+") or the owner can stop the server.", true);
-    return;
-  }
   els.stopBtn.disabled = true;
-  sbInsert("tv_commands", {command_text:"HOST_STOP", issued_by:who, status:"queued"})
+  sbInsert("tv_commands", {command_text:"HOST_STOP", issued_by:host, status:"queued"})
     .then(function(){
-      setMsg("Stop request sent. The host phone will save the world, upload it to Drive, then free the lock.");
+      setMsg("Stop request sent. Host device will save the world, upload it to Drive, then free the lock.");
       return sync();
     })
     .catch(function(e){ setMsg(e.message, true); renderStatus(); });
 });
 
-els.saveRulesBtn.addEventListener("click", function(){
-  if(!cloudOn || !cloud.ok){ setSaved("Database not connected."); return; }
-  var rules = {
-    max_players: Math.min(10, Math.max(1, parseInt(els.ruleMaxPlayers.value||"5",10))),
-    view_distance: Math.min(12, Math.max(4, parseInt(els.ruleViewDistance.value||"6",10))),
-    sim_distance: Math.min(12, Math.max(4, parseInt(els.ruleSimDistance.value||"4",10))),
-    keep_backups: Math.min(5, Math.max(1, parseInt(els.ruleBackups.value||"3",10))),
-    only_listed_hosts: els.ruleOnlyListed.checked,
-    auto_upload: els.ruleAutoUpload.checked,
-    selftp_default_off: els.ruleSelfTpOff.checked,
-    block_deathpos: els.ruleNoDeathPos.checked,
-    updated_by: OWNER,
-    updated_at: new Date().toISOString()
-  };
-  setSaved("Saving...");
-  sbPatch("tv_rules?id=eq.1", rules)
-    .then(function(){
-      rulesDirty = false;
-      setSaved("Saved at "+new Date().toLocaleTimeString());
-      return sync();
-    })
-    .catch(function(e){ setSaved("Save failed: "+e.message); });
-});
-
-["ruleMaxPlayers","ruleViewDistance","ruleSimDistance","ruleBackups","ruleOnlyListed","ruleAutoUpload","ruleSelfTpOff","ruleNoDeathPos"].forEach(function(id){
-  els[id].addEventListener("input", function(){ rulesDirty = true; });
-  els[id].addEventListener("change", function(){ rulesDirty = true; });
-});
-
-els.sendCmdBtn.addEventListener("click", function(){
-  if(!cloudOn || !cloud.ok){ setMsg("Cloud database is not connected.", true); return; }
-  var who = els.whoAmI.value;
-  var type = els.cmdType.value;
-  var text = els.cmdText.value.trim().replace(/\s+/g," ");
-  var cmd;
-  if(type === "say"){
-    cmd = "say:"+(text || "ToxicVein server message");
-  } else if(type === "day" || type === "clearweather"){
-    if(COOP.indexOf(who) === -1){
-      setMsg("Co-op rule: only Gallantmjy or NOTYOURTYPE2447 can use day or clear weather.", true);
-      return;
+if(els.copyAddrBtn){
+  els.copyAddrBtn.addEventListener("click", function(){
+    var addr = getActiveJoinAddress();
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(addr).then(function(){
+        setMsg("Copied: "+addr);
+      }).catch(function(){
+        setMsg("Server address: "+addr);
+      });
+    } else {
+      setMsg("Server address: "+addr);
     }
-    cmd = type;
-  } else if(type === "save-all"){
-    cmd = "save-all";
-  } else {
-    cmd = "reload-rules";
-  }
-  sbInsert("tv_commands", {command_text:cmd, issued_by:who, status:"queued"})
-    .then(function(){
-      els.cmdText.value = "";
-      setMsg("Command queued for the host phone.");
-      return sync();
-    })
-    .catch(function(e){ setMsg(e.message, true); });
-});
+  });
+}
 
 /* ---------- live sync ---------- */
 
 function sync(){
-  lastSyncAttempt = Date.now();
   if(!cloudOn){ renderAll(); return Promise.resolve(); }
   return Promise.all([
-    sbGet("tv_status?id=eq.1"),
-    sbGet("tv_rules?id=eq.1"),
-    sbGet("tv_sessions?select=id,host_name,started_at,ended_at,duration_min,peak_ram_mb&order=started_at.desc&limit=300"),
-    sbGet("tv_commands?select=id,command_text,issued_by,status,created_at,executed_at&order=created_at.desc&limit=25")
+    sbGet("tv_status?id=eq.1&select=*"),
+    sbGet("tv_rules?id=eq.1&select=max_players"),
+    sbGet("tv_sessions?select=id,host_name,started_at,ended_at,duration_min,peak_ram_mb&order=started_at.desc&limit=500")
   ]).then(function(res){
     cloud.status = (res[0] && res[0][0]) || null;
     cloud.rules = (res[1] && res[1][0]) || null;
     cloud.sessions = res[2] || [];
-    cloud.commands = res[3] || [];
     cloud.ok = true;
     cloud.error = "";
     cloud.lastSync = Date.now();
@@ -396,8 +311,8 @@ function checkAppVersion(){
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(v){
       if(!v) return;
-      if(els.appVersionTag && v.apkVersion){
-        els.appVersionTag.textContent = "v" + v.apkVersion + " • Live auto-updating";
+      if(els.appVersionTag && v.webVersion){
+        els.appVersionTag.textContent = "v" + v.webVersion + " • Live auto-updating";
       }
       if(els.downloadWrap && isNativeApp){
         els.downloadWrap.style.display = "none";

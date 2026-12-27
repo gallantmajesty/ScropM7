@@ -19,10 +19,10 @@
   <div>
     <p class="kicker">PRIVATE • FRIENDS ONLY</p>
     <h1>ToxicVein Host</h1>
-    <p class="sub">One friend hosts. Four friends play. World stays in Google Drive.</p>
+    <p class="sub">One friend hosts. Friends play. World stays in Google Drive.</p>
     <div id="downloadWrap" class="download-wrap">
       <a id="downloadApkBtn" class="dl-btn" href="./ToxicVeinHost.apk" download="ToxicVeinHost.apk">Download Android App (.apk)</a>
-      <span id="appVersionTag" class="tiny-inline">v1.1.0 • Live auto-updating</span>
+      <span id="appVersionTag" class="tiny-inline">v1.2.0 • Live auto-updating</span>
     </div>
     <div id="updateBanner" class="update-banner" hidden>
       <span id="updateBannerText">New APK update available.</span>
@@ -43,80 +43,41 @@
     </div>
     <p id="statusText" class="big-status">Loading live status...</p>
     <p id="statusMeta" class="muted">Reading cloud database.</p>
+
     <div class="grid3">
-      <div class="stat"><span>Join address</span><strong id="joinAddress">—</strong></div>
-      <div class="stat"><span>Players online</span><strong id="playersOnline">0 / 5</strong></div>
-      <div class="stat"><span>Server RAM (host phone)</span><strong id="ramUsed">—</strong></div>
+      <div class="stat">
+        <span>Join address</span>
+        <strong id="joinAddress">analyzing-demographic.tun.ply.gg:19132</strong>
+      </div>
+      <div class="stat">
+        <span>Players online</span>
+        <strong id="playersOnline">0 / 5</strong>
+      </div>
+      <div class="stat">
+        <span>Server RAM (host phone)</span>
+        <strong id="ramUsed">—</strong>
+      </div>
     </div>
+
+    <div class="players-box">
+      <span class="players-label">Online players</span>
+      <div id="playerNames" class="player-chips">
+        <span class="chip muted-chip">No players online</span>
+      </div>
+    </div>
+
     <div class="host-controls">
-      <label>I am
-        <select id="whoAmI"></select>
-      </label>
-      <input id="joinInput" placeholder="Tunnel address e.g. toxicvein.playit.gg:19132" hidden>
-      <button id="startBtn" class="primary">Request host start</button>
+      <button id="startBtn" class="primary">Start hosting</button>
       <button id="stopBtn" class="danger" disabled>Stop and upload world</button>
+      <button id="copyAddrBtn" type="button">Copy IP</button>
     </div>
     <p id="actionMsg" class="action-msg"></p>
-    <p class="tiny">Start sends a start request to the host phone agent (Termux). The agent claims the host lock, downloads the world from Drive, runs the Bedrock server, and opens the tunnel. Stop saves the world, uploads it back, and frees the lock.</p>
   </section>
 
   <section class="card">
     <h2>Who contributed how much?</h2>
-    <p class="muted">Contribution = hosting time from your own phone. RAM belongs to the current host only. Totals come from real host sessions in the database.</p>
+    <p class="muted">Real-time totals from live hosting sessions. Names appear automatically when someone hosts.</p>
     <div id="memberList" class="members"></div>
-  </section>
-
-  <section class="card">
-    <div class="row between">
-      <h2>Owner rules</h2>
-      <span class="pill">Saved to database</span>
-    </div>
-    <p class="muted">Website does not run raw CMD. Rules save to Supabase. Host phone reads them before start and during play.</p>
-    <div class="rules-grid">
-      <label>Max players <input id="ruleMaxPlayers" type="number" min="1" max="10" value="5"></label>
-      <label>View distance <input id="ruleViewDistance" type="number" min="4" max="12" value="6"></label>
-      <label>Simulation distance <input id="ruleSimDistance" type="number" min="4" max="12" value="4"></label>
-      <label>Backups kept in Drive <input id="ruleBackups" type="number" min="1" max="5" value="3"></label>
-      <label class="check"><input id="ruleOnlyListed" type="checkbox" checked> Only listed friends can host</label>
-      <label class="check"><input id="ruleAutoUpload" type="checkbox" checked> Auto-upload world on stop</label>
-      <label class="check"><input id="ruleSelfTpOff" type="checkbox" checked> SelfTP default OFF</label>
-      <label class="check"><input id="ruleNoDeathPos" type="checkbox" checked> Block death position sharing</label>
-    </div>
-    <button id="saveRulesBtn" class="primary">Save rules</button>
-    <span id="rulesSaved" class="saved-msg"></span>
-  </section>
-
-  <section class="card">
-    <div class="row between">
-      <h2>Owner command panel</h2>
-      <span class="pill">Allow-listed commands only</span>
-    </div>
-    <p class="muted">Owner queues a command. Host phone agent picks it and sends it to the Minecraft server console.</p>
-    <div class="cmd-row">
-      <select id="cmdType">
-        <option value="say">Private server message</option>
-        <option value="day">Set day (co-op rule applies)</option>
-        <option value="clearweather">Clear weather (co-op rule applies)</option>
-        <option value="save-all">Save world now</option>
-        <option value="reload-rules">Reload saved rules</option>
-      </select>
-      <input id="cmdText" placeholder="Message text for server message">
-      <button id="sendCmdBtn">Queue command</button>
-    </div>
-    <ul id="cmdQueue" class="queue"></ul>
-  </section>
-
-  <section class="card">
-    <h2>Activity</h2>
-    <ul id="activityLog" class="queue"></ul>
-  </section>
-
-  <section class="card small">
-    <h2>Where data lives?</h2>
-    <p><strong>Google Drive:</strong> ToxicVein world files and last 3 backup copies.</p>
-    <p><strong>Supabase cloud database:</strong> live status, host lock, rules, contributions, command queue. No world files.</p>
-    <p><strong>Host phone:</strong> temporary running server copy only. Upload back on stop.</p>
-    <p><strong>Azure:</strong> emergency backup only.</p>
   </section>
 </main>
 <script src="config.js"></script>
