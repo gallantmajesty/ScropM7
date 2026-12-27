@@ -1,5 +1,5 @@
 *{box-sizing:border-box}
-html{scroll-behavior:smooth}
+html{scroll-behavior:smooth;background:#08110c}
 body{
   margin:0;
   min-height:100vh;
@@ -8,20 +8,24 @@ body{
   background:#08110c;
   position:relative;
   overflow-x:hidden;
+  overscroll-behavior-y:contain;
+  -webkit-tap-highlight-color:transparent;
+  padding-top:env(safe-area-inset-top, 0px);
+  padding-bottom:env(safe-area-inset-bottom, 0px);
 }
 body::before{
   content:"";
   position:fixed;
-  inset:-20%;
+  inset:-12%;
   z-index:-2;
   background:
-    radial-gradient(38% 42% at 12% 8%, rgba(120,214,140,.42), transparent 62%),
-    radial-gradient(34% 38% at 88% 12%, rgba(64,180,170,.34), transparent 64%),
-    radial-gradient(42% 44% at 78% 86%, rgba(170,214,90,.26), transparent 64%),
-    radial-gradient(36% 40% at 18% 88%, rgba(46,124,96,.34), transparent 64%),
+    radial-gradient(40% 44% at 12% 8%, rgba(120,218,142,.44), transparent 62%),
+    radial-gradient(36% 40% at 88% 12%, rgba(62,188,176,.36), transparent 64%),
+    radial-gradient(44% 46% at 78% 86%, rgba(172,220,92,.28), transparent 64%),
+    radial-gradient(38% 42% at 18% 88%, rgba(44,132,100,.36), transparent 64%),
     linear-gradient(160deg,#08110c 0%,#0d1a13 45%,#0a1410 100%);
-  filter:saturate(115%);
-  animation:drift 22s ease-in-out infinite alternate;
+  transform:translate3d(0,0,0);
+  animation:drift 28s ease-in-out infinite alternate;
 }
 body::after{
   content:"";
@@ -81,8 +85,8 @@ main{
   border:1px solid rgba(255,255,255,.16);
   border-radius:26px;
   padding:22px;
-  backdrop-filter:blur(22px) saturate(150%);
-  -webkit-backdrop-filter:blur(22px) saturate(150%);
+  backdrop-filter:blur(16px) saturate(135%);
+  -webkit-backdrop-filter:blur(16px) saturate(135%);
   box-shadow:
     0 18px 40px rgba(0,0,0,.35),
     inset 0 1px 0 rgba(255,255,255,.22),
@@ -102,7 +106,7 @@ main{
 .card.small p{margin:7px 0;color:rgba(228,238,220,.82);line-height:1.5}
 .head-badges{display:flex;flex-direction:column;gap:8px;align-items:flex-end}
 .badge,.pill{
-  background:linear-gradient(135deg, rgba(150,214,98,.32), rgba(120,190,90,.14));
+  background:linear-gradient(135deg, rgba(150,214,98,.30), rgba(120,190,90,.16));
   color:#e6f7d2;
   border:1px solid rgba(190,240,150,.38);
   border-radius:999px;
@@ -110,8 +114,6 @@ main{
   font-size:12px;
   font-weight:700;
   white-space:nowrap;
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
   box-shadow:0 4px 14px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.25);
 }
 .badge.ghost{background:rgba(255,255,255,.06);border-color:rgba(255,255,255,.16);color:rgba(236,244,230,.8);font-weight:600}
@@ -128,12 +130,10 @@ main{
 .big-status{font-size:27px;font-weight:800;margin:12px 0 4px;letter-spacing:-.01em}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
 .stat{
-  background:linear-gradient(150deg, rgba(255,255,255,.09), rgba(255,255,255,.03));
-  border:1px solid rgba(255,255,255,.12);
+  background:linear-gradient(150deg, rgba(255,255,255,.10), rgba(255,255,255,.04));
+  border:1px solid rgba(255,255,255,.13);
   border-radius:18px;
   padding:14px 16px;
-  backdrop-filter:blur(12px);
-  -webkit-backdrop-filter:blur(12px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16);
 }
 .stat span{display:block;color:rgba(220,234,210,.66);font-size:12px;margin-bottom:6px;letter-spacing:.02em}
@@ -141,15 +141,13 @@ main{
 .host-controls,.cmd-row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 label{font-size:13px;color:rgba(228,240,218,.82);display:grid;gap:6px}
 input,select{
-  background:rgba(8,16,11,.42);
+  background:rgba(8,16,11,.52);
   color:#f3f6ee;
   border:1px solid rgba(255,255,255,.16);
   border-radius:14px;
   padding:11px 13px;
   min-height:44px;
   outline:none;
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
   transition:border-color .2s, box-shadow .2s, background .2s;
 }
@@ -161,7 +159,7 @@ input:focus,select:focus{
 }
 select option{background:#101c14;color:#f3f6ee}
 button{
-  background:linear-gradient(150deg, rgba(255,255,255,.16), rgba(255,255,255,.06));
+  background:linear-gradient(150deg, rgba(255,255,255,.17), rgba(255,255,255,.07));
   color:#f4f8ef;
   border:1px solid rgba(255,255,255,.2);
   border-radius:14px;
@@ -169,8 +167,6 @@ button{
   font-weight:750;
   cursor:pointer;
   min-height:44px;
-  backdrop-filter:blur(12px);
-  -webkit-backdrop-filter:blur(12px);
   box-shadow:0 8px 20px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.25);
   transition:transform .12s ease, box-shadow .2s ease, opacity .2s;
 }
@@ -193,12 +189,10 @@ button:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
 .members{display:grid;gap:10px;margin-top:14px}
 .member{
   display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  background:linear-gradient(150deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
-  border:1px solid rgba(255,255,255,.11);
+  background:linear-gradient(150deg, rgba(255,255,255,.09), rgba(255,255,255,.035));
+  border:1px solid rgba(255,255,255,.12);
   border-radius:18px;
   padding:14px 16px;
-  backdrop-filter:blur(10px);
-  -webkit-backdrop-filter:blur(10px);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.14);
   transition:border-color .25s, background .25s;
 }
@@ -225,26 +219,28 @@ button:disabled{opacity:.42;cursor:not-allowed;box-shadow:none}
 .check input{width:18px;height:18px;min-height:0;padding:0;accent-color:#9ad86a}
 .queue{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
 .queue li{
-  background:rgba(255,255,255,.055);
+  background:rgba(255,255,255,.06);
   border:1px solid rgba(255,255,255,.1);
   border-radius:14px;
   padding:11px 13px;
   color:rgba(232,241,224,.88);
   font-size:14px;
   line-height:1.45;
-  backdrop-filter:blur(8px);
-  -webkit-backdrop-filter:blur(8px);
 }
 .queue li .st{color:rgba(205,224,190,.6);font-size:12px;margin-left:6px}
 .tiny{color:rgba(214,226,206,.58);font-size:12px;line-height:1.55;margin-top:10px}
 .saved-msg{color:#bdf090;margin-left:10px;font-size:13px}
 .good{color:#bdf090}
 .bad{color:#ffb4a8}
+@media(prefers-reduced-motion:reduce){
+  body::before{animation:none}
+  *{transition:none!important}
+}
 @media(max-width:720px){
   .grid3,.rules-grid{grid-template-columns:1fr}
   h1{font-size:34px}
   .top{flex-direction:column;padding-top:26px}
   .head-badges{flex-direction:row;align-items:center}
-  .card{padding:18px;border-radius:22px}
+  .card{padding:18px;border-radius:22px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
   .big-status{font-size:22px}
 }
