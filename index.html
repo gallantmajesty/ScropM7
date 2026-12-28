@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b1410">
+<meta name="theme-color" content="#090b10">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -35,8 +35,8 @@
     <button id="navSettingsBtn" class="nav-item" data-page="settings" type="button" hidden>⚙️ Host Settings</button>
   </nav>
   <div class="drawer-foot">
-    <span id="drawerVerTag" class="ver-tag">v3.1.0</span>
-    <span class="ver-tag">play.epicvibe.me</span>
+    <span id="drawerVerTag" class="ver-tag">v3.3.0</span>
+    <span class="ver-tag">analyzing-demographic.tun.ply.gg</span>
   </div>
 </aside>
 
@@ -80,7 +80,7 @@
         <div class="info-row">
           <div>
             <span class="info-label">Server address</span>
-            <strong id="joinAddress" class="info-val">play.epicvibe.me</strong>
+            <strong id="joinAddress" class="info-val">analyzing-demographic.tun.ply.gg</strong>
             <span id="joinPort" class="info-port">Port 19132</span>
           </div>
           <button id="copyAddrBtn" class="copy-btn" type="button">Copy</button>
@@ -103,14 +103,17 @@
 
       <div id="downloadWrap" class="dl-row">
         <a id="downloadApkBtn" class="dl-link" href="https://scropm7.vercel.app/ToxicVeinHost.apk" target="_blank" rel="noopener">Download Android App</a>
-        <span id="appVersionTag" class="ver-tag">v3.1.0</span>
+        <span id="appVersionTag" class="ver-tag">v3.3.0</span>
       </div>
     </section>
 
     <section class="card hosts-card">
       <div class="card-head">
-        <h2>Top Hosts</h2>
-        <button class="text-link-btn" data-goto="analytics" type="button">View Analytics →</button>
+        <div>
+          <h2>Top Hosts</h2>
+          <p class="sub-hint">Verified server uptime (no unclosed sessions)</p>
+        </div>
+        <button class="text-link-btn" data-goto="analytics" type="button">Analytics →</button>
       </div>
       <div id="memberList" class="hosts-list"></div>
     </section>
@@ -118,47 +121,114 @@
 
   <!-- PAGE: ANALYTICS (YouTube Studio style) -->
   <main id="page-analytics" class="page" hidden>
-    <section class="card analytics-card">
-      <div class="card-head">
+    <section class="card studio-card">
+      <div class="card-head studio-head">
         <div>
           <h2>Server Analytics</h2>
-          <p class="sub-hint">Real session logs + estimated network usage</p>
+          <p id="studioRangeSub" class="sub-hint">Last 24 hours • Real server &amp; player logs</p>
         </div>
+        <span id="telemetryScopePill" class="mini-pill">Verified</span>
       </div>
 
-      <div class="range-tabs" role="tablist">
+      <div class="range-tabs studio-ranges" role="tablist">
         <button class="range-tab active" data-range="24h" type="button">24h</button>
         <button class="range-tab" data-range="7d" type="button">7d</button>
-        <button class="range-tab" data-range="30d" type="button">30d</button>
-        <button class="range-tab" data-range="all" type="button">All</button>
+        <button class="range-tab" data-range="28d" type="button">28d</button>
+        <button class="range-tab" data-range="all" type="button">Lifetime</button>
       </div>
 
-      <div class="kpi-grid kpi-4">
-        <div class="kpi-box"><span>Playtime</span><strong id="kpiUptime">0m</strong></div>
-        <div class="kpi-box"><span>Sessions</span><strong id="kpiSessions">0</strong></div>
-        <div class="kpi-box"><span>Peak RAM</span><strong id="kpiRam">—</strong></div>
-        <div class="kpi-box"><span>Est. Data</span><strong id="kpiData">0 MB</strong></div>
+      <div id="legacyNotice" class="integrity-note" hidden></div>
+
+      <!-- YouTube Studio 4-tab KPI strip -->
+      <div class="yt-metric-strip" role="tablist">
+        <button class="yt-tab active" data-metric="active" type="button">
+          <span class="yt-tab-label">Active play</span>
+          <strong id="kpiActive" class="yt-tab-val">—</strong>
+          <small id="kpiActiveSub" class="yt-tab-sub">With players online</small>
+        </button>
+        <button class="yt-tab" data-metric="uptime" type="button">
+          <span class="yt-tab-label">Server ON</span>
+          <strong id="kpiUptime" class="yt-tab-val">0m</strong>
+          <small id="kpiUptimeSub" class="yt-tab-sub">0 saved runs</small>
+        </button>
+        <button class="yt-tab" data-metric="players" type="button">
+          <span class="yt-tab-label">Peak players</span>
+          <strong id="kpiPlayers" class="yt-tab-val">—</strong>
+          <small id="kpiPlayersSub" class="yt-tab-sub">Max at once</small>
+        </button>
+        <button class="yt-tab" data-metric="ram" type="button">
+          <span class="yt-tab-label">RAM &amp; Sync</span>
+          <strong id="kpiRam" class="yt-tab-val">—</strong>
+          <small id="kpiRamSub" class="yt-tab-sub">No cloud sync yet</small>
+        </button>
       </div>
 
-      <div class="chart-card">
+      <!-- Interactive scrubbable chart -->
+      <div class="chart-card yt-chart-card">
         <div class="chart-head">
-          <strong id="chartTitle">Playtime trend</strong>
-          <div class="metric-tabs">
-            <button class="metric-tab active" data-metric="time" type="button">Time</button>
-            <button class="metric-tab" data-metric="ram" type="button">RAM</button>
-            <button class="metric-tab" data-metric="data" type="button">Data</button>
+          <div>
+            <strong id="chartTitle">Active playtime vs Server ON</strong>
+            <span id="chartLegend" class="chart-legend"></span>
           </div>
+          <span id="chartDelta" class="delta-pill" hidden></span>
         </div>
+        <div id="chartTooltip" class="chart-tooltip" hidden></div>
         <div id="studioChart" class="studio-chart"></div>
       </div>
     </section>
 
+    <!-- YouTube Studio Realtime panel -->
     <section class="card analytics-card">
       <div class="card-head">
-        <h2>Host Contribution</h2>
-        <span class="ver-tag">Playtime • Data • CPU</span>
+        <div class="rt-title-wrap">
+          <span id="rtPulseDot" class="rt-dot"></span>
+          <div>
+            <h2>Realtime</h2>
+            <p id="rtStatusSub" class="sub-hint">Updating live every 4s</p>
+          </div>
+        </div>
+        <span id="rtPlayersNow" class="rt-big">0</span>
+      </div>
+      <div id="rtPlayersStrip" class="player-chips rt-chips" hidden></div>
+
+      <div class="eff-block">
+        <div class="eff-labels">
+          <span id="effActiveLbl">Active play: —</span>
+          <span id="effIdleLbl">Idle wait: —</span>
+        </div>
+        <div class="eff-track">
+          <div id="effActiveFill" class="eff-fill active" style="width:0%"></div>
+          <div id="effIdleFill" class="eff-fill idle" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="spark-head">
+        <span>Recent activity • Players online</span>
+        <span id="sparkRangeLbl" class="ver-tag">Last 60m</span>
+      </div>
+      <div id="rtSparkline" class="rt-sparkline"></div>
+    </section>
+
+    <!-- Top Hosts & Efficiency (Studio "Top content") -->
+    <section class="card analytics-card">
+      <div class="card-head">
+        <div>
+          <h2>Host Efficiency</h2>
+          <p class="sub-hint">Active play vs uptime • Peak RAM • Exact cloud sync</p>
+        </div>
       </div>
       <div id="analyticsBars" class="analytics-bars"></div>
+    </section>
+
+    <!-- Audience / Player Playtime -->
+    <section class="card analytics-card">
+      <div class="card-head">
+        <div>
+          <h2>Player Playtime</h2>
+          <p class="sub-hint">Real in-game time per player (tracked from APK v3.0.1)</p>
+        </div>
+      </div>
+      <div id="playerLeaderboard" class="analytics-bars"></div>
     </section>
   </main>
 
@@ -168,12 +238,19 @@
       <div class="card-head">
         <div>
           <h2>Session Database</h2>
-          <p class="sub-hint">Live history visible to everyone</p>
+          <p class="sub-hint">Verified runs vs unclosed legacy sessions</p>
         </div>
         <span id="dbCountPill" class="mini-pill ready">0 rows</span>
       </div>
 
-      <input id="dbSearch" class="db-search" type="search" placeholder="Filter by host name...">
+      <div class="db-controls">
+        <input id="dbSearch" class="db-search" type="search" placeholder="Filter by host name...">
+        <div class="db-filters">
+          <button class="db-filter active" data-filter="all" type="button">All</button>
+          <button class="db-filter" data-filter="saved" type="button">Saved</button>
+          <button class="db-filter" data-filter="unclosed" type="button">No stop</button>
+        </div>
+      </div>
 
       <div class="db-table-wrap">
         <table class="db-table">
@@ -181,9 +258,11 @@
             <tr>
               <th>Host</th>
               <th>Started</th>
-              <th>Time</th>
+              <th>Status</th>
+              <th>Active</th>
+              <th>Server ON</th>
               <th>RAM</th>
-              <th>Est. Data</th>
+              <th>Sync</th>
             </tr>
           </thead>
           <tbody id="dbTableBody"></tbody>
