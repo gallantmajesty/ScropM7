@@ -1,8 +1,8 @@
 (function(){
 "use strict";
 
-var DEFAULT_JOIN = "play.epicvibe.me:19132";
-var DEFAULT_HOST = "play.epicvibe.me";
+var DEFAULT_JOIN = "analyzing-demographic.tun.ply.gg:19132";
+var DEFAULT_HOST = "analyzing-demographic.tun.ply.gg";
 var DEFAULT_PORT = "19132";
 var cfg = window.TV_CONFIG || {};
 var cloudOn = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
@@ -107,7 +107,9 @@ function phoneEngineReady(){
   return !!(enginePlugin && engine.installed && engine.hasPlayitCfg);
 }
 function parseAddr(){
-  // Always display clean custom domain play.epicvibe.me
+  // Must use the playit tunnel hostname: Minecraft's NetherNet signaling
+  // validates the TLS cert for *.tun.ply.gg. A custom CNAME (play.epicvibe.me)
+  // is rejected by playit's edge (404 / TLS EOF), causing "Terracotta" on join.
   return { host: DEFAULT_HOST, port: DEFAULT_PORT };
 }
 function parsePlayerNames(){
@@ -245,7 +247,7 @@ function renderStatus(){
     var liveName = (engine.running && engine.activeHost) ? engine.activeHost : host;
     els.statusDot.className = "dot on"; els.livePill.className = "status-pill on";
     els.livePill.textContent = "LIVE"; els.statusText.textContent = liveName ? (liveName + " is hosting") : "Server is LIVE";
-    els.statusMeta.textContent = "Tap Copy above and join play.epicvibe.me";
+    els.statusMeta.textContent = "Tap Copy above and join analyzing-demographic.tun.ply.gg";
     els.mainBtn.textContent = "Stop Server"; els.mainBtn.className = "big-btn stop"; els.mainBtn.disabled = false;
   } else {
     els.statusDot.className = "dot off"; els.livePill.className = "status-pill off";
