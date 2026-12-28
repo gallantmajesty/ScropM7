@@ -148,6 +148,28 @@ main{display:grid;gap:14px}
   font-size:13px;color:#c9f0ad;
 }
 .feedback.bad{color:#ffb3a6}
+.stages-row{
+  display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+  margin:10px 0 4px;
+}
+.stages-row[hidden]{display:none}
+.stage-pill{
+  font-size:11px;font-weight:750;
+  padding:5px 11px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.16);
+  background:rgba(255,255,255,.07);
+  color:rgba(230,240,225,.68);
+}
+.stage-pill.wait{
+  border-color:rgba(242,208,107,.45);
+  background:rgba(242,208,107,.14);
+  color:#fff2c6;
+}
+.stage-pill.ok{
+  border-color:rgba(154,255,154,.48);
+  background:rgba(114,238,122,.20);
+  color:#eaffea;
+}
 .info-list{
   text-align:left;
   display:grid;gap:10px;

@@ -21,7 +21,7 @@ var setupAutoCollapsed = false;
 var els = {};
 [
   "statusDot","livePill","updateBanner","updateBannerText","updateBannerLink","updateProgressWrap","updateProgressFill",
-  "statusText","statusMeta","mainBtn","actionMsg","joinAddress","joinPort","copyAddrBtn",
+  "statusText","statusMeta","mainBtn","liveStages","stageWorld","stageTunnel","stageBedrock","actionMsg","joinAddress","joinPort","copyAddrBtn",
   "playersOnline","ramWrap","ramUsed","playerNamesWrap","playerNames",
   "downloadWrap","appVersionTag",
   "engineCard","setupToggleBtn","setupBody","setupSummaryPill","engineMsg","engHostName",
@@ -124,6 +124,19 @@ function renderStatus(){
     return '<span class="chip">'+esc(n)+'</span>';
   }).join("");
 
+  var showStages = !!(engine.running && (engine.state === "starting" || engine.state === "hosting"));
+  if(els.liveStages) els.liveStages.hidden = !showStages;
+  if(showStages){
+    function setStage(el, ok, labelOk, labelWait){
+      if(!el) return;
+      el.className = "stage-pill " + (ok ? "ok" : "wait");
+      el.textContent = ok ? (labelOk + " ✓") : (labelWait + "...");
+    }
+    setStage(els.stageWorld, !!engine.worldReady, "World", "World");
+    setStage(els.stageTunnel, !!engine.tunnelReady, "Tunnel", "Tunnel");
+    setStage(els.stageBedrock, !!engine.bdsReady, "Bedrock", engine.signalingReady ? "Finishing" : "Bedrock");
+  }
+
   if(!cloudOn){
     els.statusDot.className = "dot off";
     els.livePill.className = "status-pill off";
@@ -147,21 +160,33 @@ function renderStatus(){
     els.mainBtn.textContent = "Setting up...";
     els.mainBtn.className = "big-btn start";
     els.mainBtn.disabled = true;
-  } else if(engine.running && (engine.state === "starting" || engine.state === "stopping")){
+  } else if(engine.running && engine.state === "starting"){
     els.statusDot.className = "dot warn";
     els.livePill.className = "status-pill warn";
-    els.livePill.textContent = engine.state === "starting" ? "STARTING" : "SAVING";
-    els.statusText.textContent = engine.state === "starting" ? "Starting server..." : "Saving world...";
+    els.livePill.textContent = "BOOTING";
+    els.statusText.textContent = engine.signalingReady ? "Almost ready..." : "Starting server...";
+    els.statusMeta.textContent = engine.message || "Wait ~1–2 min on phone before joining.";
+    els.mainBtn.textContent = "Cancel & Stop";
+    els.mainBtn.className = "big-btn stop";
+    els.mainBtn.disabled = false;
+  } else if(engine.running && engine.state === "stopping"){
+    els.statusDot.className = "dot warn";
+    els.livePill.className = "status-pill warn";
+    els.livePill.textContent = "SAVING";
+    els.statusText.textContent = "Saving world...";
     els.statusMeta.textContent = engine.message || "Please wait a moment.";
-    els.mainBtn.textContent = engine.state === "starting" ? "Starting..." : "Saving...";
+    els.mainBtn.textContent = "Saving...";
     els.mainBtn.className = "big-btn stop";
     els.mainBtn.disabled = true;
-  } else if(host && !stale){
+  } else if((engine.running && engine.state === "hosting") || (host && !stale)){
+    var liveName = (engine.running && engine.activeHost) ? engine.activeHost : host;
     els.statusDot.className = "dot on";
     els.livePill.className = "status-pill on";
     els.livePill.textContent = "LIVE";
-    els.statusText.textContent = host + " is hosting";
-    els.statusMeta.textContent = "Tap Copy above and join in Minecraft.";
+    els.statusText.textContent = liveName ? (liveName + " is hosting") : "Server is LIVE";
+    els.statusMeta.textContent = (engine.running && !engine.bdsReady)
+      ? "Booting world..."
+      : "Connected! Open Minecraft and join now.";
     els.mainBtn.textContent = "Stop Server";
     els.mainBtn.className = "big-btn stop";
     els.mainBtn.disabled = false;
@@ -252,12 +277,13 @@ function renderEngine(){
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 8 ? "v2.0.5"
+  var apkLabel = installedApkCode >= 9 ? "v2.0.6"
+    : (installedApkCode === 8 ? "v2.0.5 (old)"
     : (installedApkCode === 7 ? "v2.0.4 (old)"
     : (installedApkCode === 6 ? "v2.0.3 (old)"
     : (installedApkCode === 5 ? "v2.0.2 (old)"
     : (installedApkCode === 4 ? "v2.0.1 (old)"
-    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web")))));
+    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web"))))));
   els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
@@ -301,7 +327,7 @@ els.mainBtn.addEventListener("click", function(){
   var host = currentHost();
   var live = !!(host && !isStale());
 
-  if(live){
+  if(live || (enginePlugin && engine.running && engine.state === "starting")){
     els.mainBtn.disabled = true;
     if(enginePlugin && engine.running){
       setMsg("Saving world to cloud and stopping...");
