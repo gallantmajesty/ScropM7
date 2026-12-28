@@ -8,103 +8,132 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ToxicVein">
-<title>ToxicVein Host</title>
+<title>ToxicVein</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<header class="top">
-  <div>
-    <p class="kicker">PRIVATE • FRIENDS ONLY</p>
-    <h1>ToxicVein Host</h1>
-    <p class="sub">One friend hosts. Friends play. World stays in Google Drive.</p>
-    <div id="downloadWrap" class="download-wrap">
-      <a id="downloadApkBtn" class="dl-btn" href="./ToxicVeinHost.apk" download="ToxicVeinHost.apk">Download Android App (.apk)</a>
-      <span id="appVersionTag" class="tiny-inline">v1.2.0 • Live auto-updating</span>
-    </div>
-    <div id="updateBanner" class="update-banner" hidden>
-      <span id="updateBannerText">New APK update available.</span>
-      <a id="updateBannerLink" class="dl-btn small-dl" href="./ToxicVeinHost.apk" download="ToxicVeinHost.apk">Update APK</a>
-    </div>
-  </div>
-  <div class="head-badges">
-    <div id="modeBadge" class="badge">CONNECTING</div>
-    <div id="syncBadge" class="badge ghost">Sync: —</div>
-  </div>
-</header>
-
-<main>
-  <section class="card status-card">
-    <div class="row between">
-      <h2>Server status</h2>
+<div class="shell">
+  <header class="topbar">
+    <div class="brand">
       <span id="statusDot" class="dot off"></span>
+      <h1>ToxicVein</h1>
     </div>
-    <p id="statusText" class="big-status">Loading live status...</p>
-    <p id="statusMeta" class="muted">Reading cloud database.</p>
+    <span id="livePill" class="status-pill off">OFFLINE</span>
+  </header>
 
-    <div class="grid3">
-      <div class="stat">
-        <span>Join address</span>
-        <strong id="joinAddress">analyzing-demographic.tun.ply.gg:19132</strong>
+  <div id="updateBanner" class="banner" hidden>
+    <span id="updateBannerText">Update ready</span>
+    <a id="updateBannerLink" class="btn-mini" href="./ToxicVeinHost.apk" download="ToxicVeinHost.apk">Update</a>
+  </div>
+
+  <main>
+    <section class="card hero">
+      <h2 id="statusText" class="hero-title">Checking server...</h2>
+      <p id="statusMeta" class="hero-sub">Connecting...</p>
+
+      <div class="hero-action">
+        <button id="mainBtn" class="big-btn start" type="button" disabled>Start Server</button>
       </div>
-      <div class="stat">
-        <span>Players online</span>
-        <strong id="playersOnline">0 / 5</strong>
+      <p id="actionMsg" class="feedback"></p>
+
+      <div class="info-list">
+        <div class="info-row">
+          <div>
+            <span class="info-label">Server address</span>
+            <strong id="joinAddress" class="info-val">analyzing-demographic.tun.ply.gg</strong>
+            <span id="joinPort" class="info-port">Port 19132</span>
+          </div>
+          <button id="copyAddrBtn" class="copy-btn" type="button">Copy</button>
+        </div>
+
+        <div class="info-row">
+          <div>
+            <span class="info-label">Players online</span>
+            <strong id="playersOnline" class="info-val">0 / 5</strong>
+          </div>
+          <div id="ramWrap" class="ram-pill" hidden>
+            <span id="ramUsed">—</span>
+          </div>
+        </div>
+
+        <div id="playerNamesWrap" class="players-strip" hidden>
+          <div id="playerNames" class="player-chips"></div>
+        </div>
       </div>
-      <div class="stat">
-        <span>Server RAM (host phone)</span>
-        <strong id="ramUsed">—</strong>
+
+      <div id="downloadWrap" class="dl-row">
+        <a id="downloadApkBtn" class="dl-link" href="./ToxicVeinHost.apk" download="ToxicVeinHost.apk">Download Android App</a>
+        <span id="appVersionTag" class="ver-tag">v2.0.1</span>
       </div>
-    </div>
+    </section>
 
-    <div class="players-box">
-      <span class="players-label">Online players</span>
-      <div id="playerNames" class="player-chips">
-        <span class="chip muted-chip">No players online</span>
+    <section id="engineCard" class="card setup-card" hidden>
+      <details id="setupDetails" open>
+        <summary class="setup-head">
+          <span>Host on this phone</span>
+          <span id="setupSummaryPill" class="mini-pill">Needs setup</span>
+        </summary>
+        <p id="engineMsg" class="setup-sub">Finish these 3 steps once to host straight from your phone.</p>
+
+        <div class="step-list">
+          <label class="name-row">
+            <span>Your name</span>
+            <input id="engHostName" placeholder="e.g. Gallantmjy">
+          </label>
+
+          <div class="step-row">
+            <div class="step-info">
+              <span id="step1Icon" class="step-dot">1</span>
+              <div>
+                <strong>Server files</strong>
+                <small>Bedrock 1.26.71.1</small>
+              </div>
+            </div>
+            <button id="engInstallBtn" class="step-btn" type="button">Set up</button>
+          </div>
+
+          <div class="step-row">
+            <div class="step-info">
+              <span id="step2Icon" class="step-dot">2</span>
+              <div>
+                <strong>Tunnel file</strong>
+                <small>playit.toml</small>
+              </div>
+            </div>
+            <button id="engImportPlayitBtn" class="step-btn" type="button">Pick file</button>
+          </div>
+
+          <div class="step-row">
+            <div class="step-info">
+              <span id="step3Icon" class="step-dot">3</span>
+              <div>
+                <strong>Drive file</strong>
+                <small>rclone.conf</small>
+              </div>
+            </div>
+            <button id="engImportRcloneBtn" class="step-btn" type="button">Pick file</button>
+          </div>
+        </div>
+
+        <details class="log-drawer">
+          <summary>View log</summary>
+          <pre id="engLog" class="engine-log">No logs yet.</pre>
+        </details>
+      </details>
+    </section>
+
+    <section class="card hosts-card">
+      <div class="card-head">
+        <h2>Top Hosts</h2>
+        <span class="ver-tag">Live time</span>
       </div>
-    </div>
-
-    <div class="host-controls">
-      <button id="startBtn" class="primary">Start hosting</button>
-      <button id="stopBtn" class="danger" disabled>Stop and upload world</button>
-      <button id="copyAddrBtn" type="button">Copy IP</button>
-    </div>
-    <p id="actionMsg" class="action-msg"></p>
-  </section>
-
-  <section id="engineCard" class="card" hidden>
-    <div class="row between">
-      <h2>This phone host engine</h2>
-      <span id="engineBadge" class="pill">CHECKING</span>
-    </div>
-    <p id="engineMsg" class="muted">Host ToxicVein directly from this Android phone — no Termux app needed.</p>
-    <div class="engine-pills">
-      <span id="engRuntimePill" class="chip muted-chip">Runtime: checking</span>
-      <span id="engPlayitPill" class="chip muted-chip">playit.toml: checking</span>
-      <span id="engRclonePill" class="chip muted-chip">rclone.conf: checking</span>
-    </div>
-    <div class="host-controls">
-      <input id="engHostName" placeholder="Your host name (e.g. Gallantmjy)">
-      <button id="engInstallBtn" class="primary" type="button">Install Host Engine</button>
-      <button id="engImportPlayitBtn" type="button">Import playit.toml</button>
-      <button id="engImportRcloneBtn" type="button">Import rclone.conf</button>
-      <button id="engStartBtn" class="primary" type="button" disabled>Host on this phone</button>
-      <button id="engStopBtn" class="danger" type="button" disabled>Stop phone host</button>
-    </div>
-    <details class="engine-log-wrap">
-      <summary>Engine log</summary>
-      <pre id="engLog" class="engine-log">No logs yet.</pre>
-    </details>
-  </section>
-
-  <section class="card">
-    <h2>Who contributed how much?</h2>
-    <p class="muted">Real-time totals from live hosting sessions. Names appear automatically when someone hosts.</p>
-    <div id="memberList" class="members"></div>
-  </section>
-</main>
+      <div id="memberList" class="hosts-list"></div>
+    </section>
+  </main>
+</div>
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>
