@@ -381,6 +381,22 @@ function checkAppVersion(){
     }).catch(function(){});
 }
 
+if(els.updateBannerLink){
+  els.updateBannerLink.addEventListener("click", function(e){
+    e.preventDefault();
+    var url = els.updateBannerLink.href || "https://scropm7.vercel.app/ToxicVeinHost.apk";
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(url).catch(function(){});
+    }
+    var opened = null;
+    try { opened = window.open(url, "_blank", "noopener,noreferrer"); } catch (err) {}
+    if(!opened){
+      try { window.open(url, "_system"); } catch (err2) {}
+    }
+    setMsg("Opening browser to update (link also copied — paste in Chrome if needed).");
+  });
+}
+
 if(isNativeApp && els.downloadWrap) els.downloadWrap.style.display = "none";
 
 if("serviceWorker" in navigator){
