@@ -25,7 +25,7 @@ var els = {};
   "playersOnline","ramWrap","ramUsed","playerNamesWrap","playerNames",
   "downloadWrap","appVersionTag",
   "engineCard","setupToggleBtn","setupBody","setupSummaryPill","engineMsg","engHostName",
-  "step1Icon","step2Icon","step3Icon","engInstallBtn","engImportPlayitBtn","engImportRcloneBtn","copyLogBtn","engLog",
+  "step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","copyLogBtn","engLog",
   "memberList"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
@@ -78,7 +78,7 @@ function isStale(){
   return (Date.now() - new Date(st.heartbeat_at).getTime()) > STALE_MS;
 }
 function phoneEngineReady(){
-  return !!(enginePlugin && engine.installed && engine.hasPlayitCfg && engine.hasRcloneCfg);
+  return !!(enginePlugin && engine.installed && engine.hasPlayitCfg);
 }
 function parseAddr(){
   var raw = (cloud.status && cloud.status.join_address) ? String(cloud.status.join_address) : DEFAULT_JOIN;
@@ -252,31 +252,31 @@ function renderEngine(){
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 6 ? "v2.0.3"
+  var apkLabel = installedApkCode >= 7 ? "v2.0.4"
+    : (installedApkCode === 6 ? "v2.0.3 (old)"
     : (installedApkCode === 5 ? "v2.0.2 (old)"
     : (installedApkCode === 4 ? "v2.0.1 (old)"
-    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web")));
+    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web"))));
   els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
     ? "This phone is ready — just tap Start Server above."
-    : (engine.message || "Finish these 3 steps once to host straight from your phone.");
+    : (engine.message || "Finish these 2 steps once to host straight from your phone.");
 
   function mark(iconEl, btnEl, done, doneText, todoText){
+    if(!iconEl || !btnEl) return;
     iconEl.className = "step-dot" + (done ? " done" : "");
     iconEl.textContent = done ? "✓" : iconEl.getAttribute("data-num");
     btnEl.textContent = done ? doneText : todoText;
     btnEl.className = "step-btn" + (done ? " done" : "");
     btnEl.disabled = !!engine.running;
   }
-  if(!els.step1Icon.getAttribute("data-num")){
+  if(els.step1Icon && !els.step1Icon.getAttribute("data-num")){
     els.step1Icon.setAttribute("data-num","1");
-    els.step2Icon.setAttribute("data-num","2");
-    els.step3Icon.setAttribute("data-num","3");
+    if(els.step2Icon) els.step2Icon.setAttribute("data-num","2");
   }
   mark(els.step1Icon, els.engInstallBtn, !!engine.installed, "Re-run", engine.state==="installing" ? "Working..." : "Set up");
   mark(els.step2Icon, els.engImportPlayitBtn, !!engine.hasPlayitCfg, "Change", "Pick file");
-  mark(els.step3Icon, els.engImportRcloneBtn, !!engine.hasRcloneCfg, "Change", "Pick file");
 
   if(els.engHostName && document.activeElement !== els.engHostName && !els.engHostName.value && engine.hostName){
     els.engHostName.value = engine.hostName;
@@ -303,7 +303,7 @@ els.mainBtn.addEventListener("click", function(){
   if(live){
     els.mainBtn.disabled = true;
     if(enginePlugin && engine.running){
-      setMsg("Saving world to Google Drive and stopping...");
+      setMsg("Saving world to cloud and stopping...");
       enginePlugin.stopHost().then(refreshEngine).catch(function(e){ setMsg(e.message, true); });
       return;
     }
@@ -331,10 +331,10 @@ els.mainBtn.addEventListener("click", function(){
       .catch(function(e){ setMsg(e.message, true); renderStatus(); });
     return;
   }
-  if(enginePlugin && (!engine.hasPlayitCfg || !engine.hasRcloneCfg)){
+  if(enginePlugin && !engine.hasPlayitCfg){
     if(els.setupBody) els.setupBody.hidden = false;
     if(els.setupToggleBtn) els.setupToggleBtn.setAttribute("aria-expanded", "true");
-    setMsg("Open 'Host settings' below once to finish setup.", true);
+    setMsg("Pick your tunnel file (playit.toml) in Host settings once.", true);
     return;
   }
 
@@ -378,19 +378,18 @@ if(enginePlugin){
     setMsg("Installing server files — stay on Wi-Fi...");
     enginePlugin.installRuntime().then(refreshEngine).catch(function(e){ setMsg(e.message, true); });
   });
-  els.engImportPlayitBtn.addEventListener("click", function(){
-    enginePlugin.importConfig({kind:"playit"})
-      .then(function(){ setMsg("Tunnel file added."); return refreshEngine(); })
-      .catch(function(e){ setMsg(e.message, true); });
-  });
-  els.engImportRcloneBtn.addEventListener("click", function(){
-    enginePlugin.importConfig({kind:"rclone"})
-      .then(function(){ setMsg("Drive file added."); return refreshEngine(); })
-      .catch(function(e){ setMsg(e.message, true); });
-  });
-  els.engHostName.addEventListener("change", function(){
-    enginePlugin.setHostName({name: els.engHostName.value.trim()}).catch(function(){});
-  });
+  if(els.engImportPlayitBtn){
+    els.engImportPlayitBtn.addEventListener("click", function(){
+      enginePlugin.importConfig({kind:"playit"})
+        .then(function(){ setMsg("Tunnel file added."); return refreshEngine(); })
+        .catch(function(e){ setMsg(e.message, true); });
+    });
+  }
+  if(els.engHostName){
+    els.engHostName.addEventListener("change", function(){
+      enginePlugin.setHostName({name: els.engHostName.value.trim()}).catch(function(){});
+    });
+  }
 }
 
 /* ---------- sync ---------- */
