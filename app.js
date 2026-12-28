@@ -252,11 +252,12 @@ function renderEngine(){
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 7 ? "v2.0.4"
+  var apkLabel = installedApkCode >= 8 ? "v2.0.5"
+    : (installedApkCode === 7 ? "v2.0.4 (old)"
     : (installedApkCode === 6 ? "v2.0.3 (old)"
     : (installedApkCode === 5 ? "v2.0.2 (old)"
     : (installedApkCode === 4 ? "v2.0.1 (old)"
-    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web"))));
+    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web")))));
   els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
