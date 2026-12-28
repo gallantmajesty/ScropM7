@@ -283,7 +283,15 @@ els.mainBtn.addEventListener("click", function(){
     return;
   }
 
-  // Start server
+  // Start server (auto-runs setup inside the same Start Server button if needed!)
+  if(enginePlugin && !engine.installed){
+    setMsg("First-time setup started — please stay on Wi-Fi...");
+    els.mainBtn.disabled = true;
+    enginePlugin.installRuntime()
+      .then(refreshEngine)
+      .catch(function(e){ setMsg(e.message, true); renderStatus(); });
+    return;
+  }
   if(phoneEngineReady()){
     var name = (els.engHostName && els.engHostName.value.trim()) || engine.hostName || "AndroidHost";
     setMsg("Starting server on this phone...");
@@ -291,6 +299,11 @@ els.mainBtn.addEventListener("click", function(){
     enginePlugin.startHost({hostName: name, joinAddress: DEFAULT_JOIN})
       .then(refreshEngine)
       .catch(function(e){ setMsg(e.message, true); renderStatus(); });
+    return;
+  }
+  if(enginePlugin && (!engine.hasPlayitCfg || !engine.hasRcloneCfg)){
+    if(els.setupDetails) els.setupDetails.open = true;
+    setMsg("Open 'Host settings' below once to finish setup.", true);
     return;
   }
 
