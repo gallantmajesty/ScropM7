@@ -15,7 +15,9 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-
+<div id="gridScanBg" class="grid-scan-bg" aria-hidden="true">
+  <canvas class="grid-scan-canvas"></canvas>
+</div>
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
 <aside id="navDrawer" class="nav-drawer" aria-hidden="true">
   <div class="drawer-head">
@@ -244,7 +246,10 @@
             <strong>Auto-handoff standby</strong>
             <small>Auto-host if current host leaves</small>
           </div>
-          <input id="standbyToggle" type="checkbox">
+          <span class="switch">
+            <input id="standbyToggle" type="checkbox" checked>
+            <span class="switch-slider"></span>
+          </span>
         </label>
       </div>
 
@@ -258,6 +263,7 @@
 </div>
 
 <script src="config.js"></script>
+<script src="gridscan.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

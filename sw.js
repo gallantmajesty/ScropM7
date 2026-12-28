@@ -4,11 +4,12 @@
  */
 "use strict";
 
-var CACHE_NAME = "toxicvein-shell-v18";
+var CACHE_NAME = "toxicvein-shell-v19";
 var SHELL_ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
+  "./gridscan.js",
   "./app.js",
   "./config.js",
   "./manifest.webmanifest",

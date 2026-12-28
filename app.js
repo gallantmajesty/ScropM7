@@ -311,7 +311,7 @@ function renderStudioChart(points, unitFmt){
   }).join("");
 
   var dots = coords.map(function(c){
-    return '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="3.6" fill="#a6f07e" stroke="#08110c" stroke-width="1.5"><title>'+esc(c.label + ": " + unitFmt(c.val))+'</title></circle>';
+    return '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="3.6" fill="#7dd3fc" stroke="#090b10" stroke-width="1.5"><title>'+esc(c.label + ": " + unitFmt(c.val))+'</title></circle>';
   }).join("");
 
   var xLabels = "";
@@ -324,11 +324,11 @@ function renderStudioChart(points, unitFmt){
   els.studioChart.innerHTML =
     '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'
     + '<defs><linearGradient id="tvArea" x1="0" y1="0" x2="0" y2="1">'
-    + '<stop offset="0%" stop-color="#72ee7a" stop-opacity="0.38"/>'
-    + '<stop offset="100%" stop-color="#72ee7a" stop-opacity="0.02"/></linearGradient></defs>'
+    + '<stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>'
+    + '<stop offset="100%" stop-color="#38bdf8" stop-opacity="0.01"/></linearGradient></defs>'
     + grid
     + '<path d="'+areaD+'" fill="url(#tvArea)"/>'
-    + '<path d="'+pathD+'" fill="none" stroke="#8df087" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>'
+    + '<path d="'+pathD+'" fill="none" stroke="#7dd3fc" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>'
     + dots + xLabels + '</svg>';
 }
 
@@ -566,7 +566,10 @@ if(els.dbSearch) els.dbSearch.addEventListener("input", renderDatabase);
 if(els.copyLogBtn) els.copyLogBtn.addEventListener("click", function(){ copyTextSafe((els.engLog && els.engLog.textContent) || "No logs yet.", "Log copied!"); });
 
 if(els.standbyToggle){
-  try { els.standbyToggle.checked = localStorage.getItem("tv_standby") === "1"; } catch(e){}
+  try {
+    var sv = localStorage.getItem("tv_standby");
+    els.standbyToggle.checked = (sv === null) ? true : (sv === "1");
+  } catch(e){ els.standbyToggle.checked = true; }
   els.standbyToggle.addEventListener("change", function(){
     try { localStorage.setItem("tv_standby", els.standbyToggle.checked ? "1" : "0"); } catch(e){}
     if(els.standbyToggle.checked) maybeAutoHandoff();
