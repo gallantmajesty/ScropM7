@@ -252,7 +252,7 @@ function renderEngine(){
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 4 ? "v2.0.1" : (installedApkCode === 3 ? "v2.0.0 (old)" : "web");
+  var apkLabel = installedApkCode >= 5 ? "v2.0.2" : (installedApkCode === 4 ? "v2.0.1 (old)" : (installedApkCode === 3 ? "v2.0.0 (old)" : "web"));
   els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
@@ -439,15 +439,12 @@ if(els.updateBannerLink){
   els.updateBannerLink.addEventListener("click", function(e){
     e.preventDefault();
     var url = els.updateBannerLink.href || "https://scropm7.vercel.app/ToxicVeinHost.apk";
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(url).catch(function(){});
+    if(enginePlugin && typeof enginePlugin.openUrl === "function" && installedApkCode >= 5){
+      enginePlugin.openUrl({url: url}).catch(function(){ copyTextSafe(url, "Link copied — paste in Chrome to update."); });
+      setMsg("Opening Chrome to download update...");
+      return;
     }
-    var opened = null;
-    try { opened = window.open(url, "_blank", "noopener,noreferrer"); } catch (err) {}
-    if(!opened){
-      try { window.open(url, "_system"); } catch (err2) {}
-    }
-    setMsg("Opening browser to update (link also copied — paste in Chrome if needed).");
+    copyTextSafe(url, "Link copied — paste in Chrome to update.");
   });
 }
 
