@@ -183,6 +183,19 @@ main{
 .chip.live-chip{background:rgba(122,232,122,.2);border-color:rgba(160,255,160,.45);color:#ebffea}
 .chip.muted-chip{background:rgba(255,255,255,.05);color:rgba(220,234,210,.68);font-weight:500}
 .empty-member{justify-content:center;text-align:center}
+.engine-pills{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 14px}
+.engine-log-wrap{margin-top:12px}
+.engine-log-wrap summary{cursor:pointer;font-size:13px;color:rgba(220,234,210,.78);font-weight:600}
+.engine-log{
+  margin:8px 0 0;padding:12px;
+  background:rgba(4,9,6,.7);
+  border:1px solid rgba(255,255,255,.1);
+  border-radius:12px;
+  color:#d9f5ca;
+  font-size:11px;line-height:1.45;
+  max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+}
+#engineCard[hidden]{display:none}
 .host-controls,.cmd-row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 label{font-size:13px;color:rgba(228,240,218,.82);display:grid;gap:6px}
 input,select{

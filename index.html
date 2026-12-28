@@ -74,6 +74,31 @@
     <p id="actionMsg" class="action-msg"></p>
   </section>
 
+  <section id="engineCard" class="card" hidden>
+    <div class="row between">
+      <h2>This phone host engine</h2>
+      <span id="engineBadge" class="pill">CHECKING</span>
+    </div>
+    <p id="engineMsg" class="muted">Host ToxicVein directly from this Android phone — no Termux app needed.</p>
+    <div class="engine-pills">
+      <span id="engRuntimePill" class="chip muted-chip">Runtime: checking</span>
+      <span id="engPlayitPill" class="chip muted-chip">playit.toml: checking</span>
+      <span id="engRclonePill" class="chip muted-chip">rclone.conf: checking</span>
+    </div>
+    <div class="host-controls">
+      <input id="engHostName" placeholder="Your host name (e.g. Gallantmjy)">
+      <button id="engInstallBtn" class="primary" type="button">Install Host Engine</button>
+      <button id="engImportPlayitBtn" type="button">Import playit.toml</button>
+      <button id="engImportRcloneBtn" type="button">Import rclone.conf</button>
+      <button id="engStartBtn" class="primary" type="button" disabled>Host on this phone</button>
+      <button id="engStopBtn" class="danger" type="button" disabled>Stop phone host</button>
+    </div>
+    <details class="engine-log-wrap">
+      <summary>Engine log</summary>
+      <pre id="engLog" class="engine-log">No logs yet.</pre>
+    </details>
+  </section>
+
   <section class="card">
     <h2>Who contributed how much?</h2>
     <p class="muted">Real-time totals from live hosting sessions. Names appear automatically when someone hosts.</p>

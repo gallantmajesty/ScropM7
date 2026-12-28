@@ -16,11 +16,15 @@ var apkUaMatch = (navigator.userAgent || "").match(/ToxicVeinAPK\/(\d+)/);
 var installedApkCode = apkUaMatch ? parseInt(apkUaMatch[1], 10) : 0;
 var isNativeApp = installedApkCode > 0 || !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 
+var DEFAULT_HOST_ONLY = "analyzing-demographic.tun.ply.gg";
 var els = {};
 ["modeBadge","syncBadge","statusDot","statusText","statusMeta","joinAddress","playersOnline","ramUsed",
  "playerNames","startBtn","stopBtn","copyAddrBtn","actionMsg","memberList",
- "downloadWrap","appVersionTag","updateBanner","updateBannerText","updateBannerLink"
+ "downloadWrap","appVersionTag","updateBanner","updateBannerText","updateBannerLink",
+ "engineCard","engineBadge","engineMsg","engRuntimePill","engPlayitPill","engRclonePill",
+ "engHostName","engInstallBtn","engImportPlayitBtn","engImportRcloneBtn","engStartBtn","engStopBtn","engLog"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
+var enginePlugin = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ToxicVeinEngine) || null;
 
 function esc(s){
   return String(s == null ? "" : s)
@@ -259,16 +263,87 @@ els.stopBtn.addEventListener("click", function(){
 if(els.copyAddrBtn){
   els.copyAddrBtn.addEventListener("click", function(){
     var addr = getActiveJoinAddress();
+    var hostOnly = addr.split(":")[0] || DEFAULT_HOST_ONLY;
     if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(addr).then(function(){
-        setMsg("Copied: "+addr);
+      navigator.clipboard.writeText(hostOnly).then(function(){
+        setMsg("Copied address: "+hostOnly+" (Port: "+(addr.split(":")[1] || "19132")+")");
       }).catch(function(){
-        setMsg("Server address: "+addr);
+        setMsg("Address: "+hostOnly+" | Port: "+(addr.split(":")[1] || "19132"));
       });
     } else {
-      setMsg("Server address: "+addr);
+      setMsg("Address: "+hostOnly+" | Port: "+(addr.split(":")[1] || "19132"));
     }
   });
+}
+
+/* ---------- native Android host engine ---------- */
+
+function setPill(el, ok, label){
+  if(!el) return;
+  el.textContent = label + ": " + (ok ? "ready" : "missing");
+  el.className = "chip " + (ok ? "live-chip" : "muted-chip");
+}
+
+function refreshEngineState(){
+  if(!enginePlugin || !els.engineCard) return;
+  els.engineCard.hidden = false;
+  enginePlugin.getState().then(function(st){
+    if(els.engineBadge) els.engineBadge.textContent = (st.state || "idle").toUpperCase();
+    if(els.engineMsg) els.engineMsg.textContent = st.message || "Ready";
+    setPill(els.engRuntimePill, !!st.installed, "Runtime");
+    setPill(els.engPlayitPill, !!st.hasPlayitCfg, "playit.toml");
+    setPill(els.engRclonePill, !!st.hasRcloneCfg, "rclone.conf");
+    if(els.engHostName && !els.engHostName.value && st.hostName){
+      els.engHostName.value = st.hostName;
+    }
+    var canStart = !!st.installed && !!st.hasPlayitCfg && !!st.hasRcloneCfg && !st.running;
+    if(els.engInstallBtn) els.engInstallBtn.disabled = !!st.running;
+    if(els.engStartBtn) els.engStartBtn.disabled = !canStart;
+    if(els.engStopBtn) els.engStopBtn.disabled = !st.running;
+    if(els.engLog) els.engLog.textContent = st.logTail || "No engine logs yet.";
+  }).catch(function(){});
+}
+
+if(enginePlugin){
+  if(els.engInstallBtn){
+    els.engInstallBtn.addEventListener("click", function(){
+      setMsg("Installing ToxicVein Host Engine inside this phone (takes a few minutes)...");
+      enginePlugin.installRuntime().then(refreshEngineState).catch(function(e){ setMsg(e.message, true); });
+    });
+  }
+  if(els.engImportPlayitBtn){
+    els.engImportPlayitBtn.addEventListener("click", function(){
+      enginePlugin.importConfig({kind:"playit"}).then(function(){
+        setMsg("Imported playit.toml.");
+        refreshEngineState();
+      }).catch(function(e){ setMsg(e.message, true); });
+    });
+  }
+  if(els.engImportRcloneBtn){
+    els.engImportRcloneBtn.addEventListener("click", function(){
+      enginePlugin.importConfig({kind:"rclone"}).then(function(){
+        setMsg("Imported rclone.conf.");
+        refreshEngineState();
+      }).catch(function(e){ setMsg(e.message, true); });
+    });
+  }
+  if(els.engStartBtn){
+    els.engStartBtn.addEventListener("click", function(){
+      var name = (els.engHostName && els.engHostName.value.trim()) || "AndroidHost";
+      setMsg("Starting ToxicVein server directly on this phone as "+name+"...");
+      enginePlugin.startHost({hostName: name, joinAddress: DEFAULT_JOIN})
+        .then(refreshEngineState)
+        .catch(function(e){ setMsg(e.message, true); });
+    });
+  }
+  if(els.engStopBtn){
+    els.engStopBtn.addEventListener("click", function(){
+      setMsg("Stopping phone host and uploading world to Google Drive...");
+      enginePlugin.stopHost().then(refreshEngineState).catch(function(e){ setMsg(e.message, true); });
+    });
+  }
+  setInterval(refreshEngineState, 3000);
+  refreshEngineState();
 }
 
 /* ---------- live sync ---------- */

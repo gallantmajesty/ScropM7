@@ -4,7 +4,7 @@
  */
 "use strict";
 
-var CACHE_NAME = "toxicvein-shell-v4";
+var CACHE_NAME = "toxicvein-shell-v5";
 var SHELL_ASSETS = [
   "./",
   "./index.html",
