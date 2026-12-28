@@ -15,9 +15,33 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+
+<div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
+<aside id="navDrawer" class="nav-drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div class="brand">
+      <span class="dot on"></span>
+      <strong>ToxicVein</strong>
+    </div>
+    <button id="drawerCloseBtn" class="icon-btn" type="button" aria-label="Close menu">✕</button>
+  </div>
+  <nav class="drawer-nav">
+    <button class="nav-item active" data-page="home" type="button">🏠 Home</button>
+    <button class="nav-item" data-page="analytics" type="button">📊 Analytics</button>
+    <button class="nav-item" data-page="database" type="button">🗄️ Full Database</button>
+    <button class="nav-item" data-page="rules" type="button">📜 Server Rules</button>
+    <button id="navSettingsBtn" class="nav-item" data-page="settings" type="button" hidden>⚙️ Host Settings</button>
+  </nav>
+  <div class="drawer-foot">
+    <span id="drawerVerTag" class="ver-tag">v3.1.0</span>
+    <span class="ver-tag">play.epicvibe.me</span>
+  </div>
+</aside>
+
 <div class="shell">
   <header class="topbar">
     <div class="brand">
+      <button id="menuBtn" class="icon-btn" type="button" aria-label="Open menu">☰</button>
       <span id="statusDot" class="dot off"></span>
       <h1>ToxicVein</h1>
     </div>
@@ -34,7 +58,8 @@
     </div>
   </div>
 
-  <main>
+  <!-- PAGE: HOME -->
+  <main id="page-home" class="page active">
     <section class="card hero">
       <h2 id="statusText" class="hero-title">Checking server...</h2>
       <p id="statusMeta" class="hero-sub">Connecting...</p>
@@ -53,7 +78,7 @@
         <div class="info-row">
           <div>
             <span class="info-label">Server address</span>
-            <strong id="joinAddress" class="info-val">analyzing-demographic.tun.ply.gg</strong>
+            <strong id="joinAddress" class="info-val">play.epicvibe.me</strong>
             <span id="joinPort" class="info-port">Port 19132</span>
           </div>
           <button id="copyAddrBtn" class="copy-btn" type="button">Copy</button>
@@ -76,102 +101,162 @@
 
       <div id="downloadWrap" class="dl-row">
         <a id="downloadApkBtn" class="dl-link" href="https://scropm7.vercel.app/ToxicVeinHost.apk" target="_blank" rel="noopener">Download Android App</a>
-        <span id="appVersionTag" class="ver-tag">v3.0.0</span>
-      </div>
-    </section>
-
-    <section id="engineCard" class="card setup-card" hidden>
-      <button id="setupToggleBtn" class="setup-head-btn" type="button" aria-expanded="false">
-        <span>Host settings</span>
-        <span id="setupSummaryPill" class="mini-pill">One-time</span>
-      </button>
-      <div id="setupBody" class="setup-body" hidden>
-        <p id="engineMsg" class="setup-sub">Finish these 2 steps once to host straight from your phone.</p>
-
-        <div class="step-list">
-          <label class="name-row">
-            <span>Your name</span>
-            <input id="engHostName" placeholder="e.g. Gallantmjy">
-          </label>
-
-          <div class="step-row">
-            <div class="step-info">
-              <span id="step1Icon" class="step-dot">1</span>
-              <div>
-                <strong>Server files</strong>
-                <small>Bedrock 1.26.71.1</small>
-              </div>
-            </div>
-            <button id="engInstallBtn" class="step-btn" type="button">Set up</button>
-          </div>
-
-          <div class="step-row">
-            <div class="step-info">
-              <span id="step2Icon" class="step-dot">2</span>
-              <div>
-                <strong>Tunnel file</strong>
-                <small>Built-in automatically</small>
-              </div>
-            </div>
-            <button id="engImportPlayitBtn" class="step-btn" type="button">Change</button>
-          </div>
-
-          <label class="toggle-row">
-            <div>
-              <strong>Auto-handoff standby</strong>
-              <small>Auto-host if current host leaves</small>
-            </div>
-            <input id="standbyToggle" type="checkbox">
-          </label>
-        </div>
-
-        <div class="log-head">
-          <span>Engine log</span>
-          <button id="copyLogBtn" class="copy-btn mini-copy" type="button">Copy log</button>
-        </div>
-        <pre id="engLog" class="engine-log">No logs yet.</pre>
+        <span id="appVersionTag" class="ver-tag">v3.1.0</span>
       </div>
     </section>
 
     <section class="card hosts-card">
       <div class="card-head">
         <h2>Top Hosts</h2>
-        <span class="ver-tag">Live time</span>
+        <button class="text-link-btn" data-goto="analytics" type="button">View Analytics →</button>
       </div>
       <div id="memberList" class="hosts-list"></div>
+    </section>
+  </main>
+
+  <!-- PAGE: ANALYTICS (YouTube Studio style) -->
+  <main id="page-analytics" class="page" hidden>
+    <section class="card analytics-card">
+      <div class="card-head">
+        <div>
+          <h2>Server Analytics</h2>
+          <p class="sub-hint">Real session logs + estimated network usage</p>
+        </div>
+      </div>
+
+      <div class="range-tabs" role="tablist">
+        <button class="range-tab active" data-range="24h" type="button">24h</button>
+        <button class="range-tab" data-range="7d" type="button">7d</button>
+        <button class="range-tab" data-range="30d" type="button">30d</button>
+        <button class="range-tab" data-range="all" type="button">All</button>
+      </div>
+
+      <div class="kpi-grid kpi-4">
+        <div class="kpi-box"><span>Playtime</span><strong id="kpiUptime">0m</strong></div>
+        <div class="kpi-box"><span>Sessions</span><strong id="kpiSessions">0</strong></div>
+        <div class="kpi-box"><span>Peak RAM</span><strong id="kpiRam">—</strong></div>
+        <div class="kpi-box"><span>Est. Data</span><strong id="kpiData">0 MB</strong></div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-head">
+          <strong id="chartTitle">Playtime trend</strong>
+          <div class="metric-tabs">
+            <button class="metric-tab active" data-metric="time" type="button">Time</button>
+            <button class="metric-tab" data-metric="ram" type="button">RAM</button>
+            <button class="metric-tab" data-metric="data" type="button">Data</button>
+          </div>
+        </div>
+        <div id="studioChart" class="studio-chart"></div>
+      </div>
     </section>
 
     <section class="card analytics-card">
       <div class="card-head">
-        <h2>Analytics</h2>
-        <div class="range-tabs" role="tablist">
-          <button class="range-tab active" data-range="24h" type="button">24h</button>
-          <button class="range-tab" data-range="7d" type="button">7d</button>
-          <button class="range-tab" data-range="30d" type="button">30d</button>
-        </div>
-      </div>
-      <div class="kpi-grid">
-        <div class="kpi-box"><span>Uptime</span><strong id="kpiUptime">0m</strong></div>
-        <div class="kpi-box"><span>Sessions</span><strong id="kpiSessions">0</strong></div>
-        <div class="kpi-box"><span>Avg run</span><strong id="kpiAvg">0m</strong></div>
-        <div class="kpi-box"><span>Peak RAM</span><strong id="kpiRam">—</strong></div>
+        <h2>Host Contribution</h2>
+        <span class="ver-tag">Playtime • Data • CPU</span>
       </div>
       <div id="analyticsBars" class="analytics-bars"></div>
-      <div id="sessionFeed" class="session-feed"></div>
     </section>
+  </main>
 
-    <section class="card setup-card">
-      <button id="rulesToggleBtn" class="setup-head-btn" type="button" aria-expanded="false">
-        <span>Server rules</span>
-        <span class="mini-pill ready">Active</span>
-      </button>
-      <div id="rulesBody" class="setup-body" hidden>
-        <div id="rulesGrid" class="rules-grid"></div>
-        <p class="setup-sub">Edit anytime in Supabase → <code>tv_rules</code>. Applied automatically on next Start.</p>
+  <!-- PAGE: FULL DATABASE -->
+  <main id="page-database" class="page" hidden>
+    <section class="card analytics-card">
+      <div class="card-head">
+        <div>
+          <h2>Session Database</h2>
+          <p class="sub-hint">Live history visible to everyone</p>
+        </div>
+        <span id="dbCountPill" class="mini-pill ready">0 rows</span>
+      </div>
+
+      <input id="dbSearch" class="db-search" type="search" placeholder="Filter by host name...">
+
+      <div class="db-table-wrap">
+        <table class="db-table">
+          <thead>
+            <tr>
+              <th>Host</th>
+              <th>Started</th>
+              <th>Time</th>
+              <th>RAM</th>
+              <th>Est. Data</th>
+            </tr>
+          </thead>
+          <tbody id="dbTableBody"></tbody>
+        </table>
       </div>
     </section>
   </main>
+
+  <!-- PAGE: RULES -->
+  <main id="page-rules" class="page" hidden>
+    <section class="card analytics-card">
+      <div class="card-head">
+        <h2>Server Rules</h2>
+        <span class="mini-pill ready">Live</span>
+      </div>
+      <div id="rulesGrid" class="rules-grid"></div>
+      <p class="setup-sub">Edit anytime in Supabase → <code>tv_rules</code>. Applied automatically on every phone when starting the server.</p>
+    </section>
+  </main>
+
+  <!-- PAGE: HOST SETTINGS (Android APK only) -->
+  <main id="page-settings" class="page" hidden>
+    <section id="engineCard" class="card setup-card">
+      <div class="card-head">
+        <h2>Host Settings</h2>
+        <span id="setupSummaryPill" class="mini-pill">One-time</span>
+      </div>
+      <p id="engineMsg" class="setup-sub">Finish these 2 steps once to host straight from your phone.</p>
+
+      <div class="step-list">
+        <label class="name-row">
+          <span>Your name</span>
+          <input id="engHostName" placeholder="e.g. Gallantmjy">
+        </label>
+
+        <div class="step-row">
+          <div class="step-info">
+            <span id="step1Icon" class="step-dot">1</span>
+            <div>
+              <strong>Server files</strong>
+              <small>Bedrock 1.26.71.1</small>
+            </div>
+          </div>
+          <button id="engInstallBtn" class="step-btn" type="button">Set up</button>
+        </div>
+
+        <div class="step-row">
+          <div class="step-info">
+            <span id="step2Icon" class="step-dot">2</span>
+            <div>
+              <strong>Tunnel file</strong>
+              <small>Built-in automatically</small>
+            </div>
+          </div>
+          <button id="engImportPlayitBtn" class="step-btn" type="button">Change</button>
+        </div>
+
+        <label class="toggle-row">
+          <div>
+            <strong>Auto-handoff standby</strong>
+            <small>Auto-host if current host leaves</small>
+          </div>
+          <input id="standbyToggle" type="checkbox">
+        </label>
+      </div>
+
+      <div class="log-head">
+        <span>Engine log</span>
+        <button id="copyLogBtn" class="copy-btn mini-copy" type="button">Copy log</button>
+      </div>
+      <pre id="engLog" class="engine-log">No logs yet.</pre>
+    </section>
+  </main>
 </div>
+
 <script src="config.js"></script>
 <script src="app.js"></script>
 </body>

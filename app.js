@@ -1,8 +1,8 @@
 (function(){
 "use strict";
 
-var DEFAULT_JOIN = "analyzing-demographic.tun.ply.gg:19132";
-var DEFAULT_HOST = "analyzing-demographic.tun.ply.gg";
+var DEFAULT_JOIN = "play.epicvibe.me:19132";
+var DEFAULT_HOST = "play.epicvibe.me";
 var DEFAULT_PORT = "19132";
 var cfg = window.TV_CONFIG || {};
 var cloudOn = !!(cfg.supabaseUrl && cfg.supabaseAnonKey);
@@ -10,24 +10,30 @@ var POLL_MS = 4000;
 var STALE_MS = 90000;
 
 var cloud = { ok:false, status:null, rules:null, sessions:[], error:"" };
-var engine = { installed:false, hasPlayitCfg:false, hasRcloneCfg:false, running:false, state:"idle", message:"", hostName:"", logTail:"" };
+var engine = { installed:false, hasPlayitCfg:false, running:false, state:"idle", message:"", hostName:"", logTail:"" };
 
 var apkUaMatch = (navigator.userAgent || "").match(/ToxicVeinAPK\/(\d+)/);
 var installedApkCode = apkUaMatch ? parseInt(apkUaMatch[1], 10) : 0;
 var isNativeApp = installedApkCode > 0 || !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 var enginePlugin = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ToxicVeinEngine) || null;
-var setupAutoCollapsed = false;
+
+var selectedRange = "24h";
+var selectedMetric = "time";
+var activePage = "home";
+var standbyPendingTimer = null;
+var updatePollTimer = null;
+var lastRenderedLog = "";
 
 var els = {};
 [
+  "menuBtn","drawerCloseBtn","navDrawer","drawerBackdrop","navSettingsBtn","drawerVerTag",
   "statusDot","livePill","updateBanner","updateBannerText","updateBannerLink","updateProgressWrap","updateProgressFill",
-  "statusText","statusMeta","mainBtn","liveStages","stageWorld","stageTunnel","stageBedrock","actionMsg","joinAddress","joinPort","copyAddrBtn",
-  "playersOnline","ramWrap","ramUsed","playerNamesWrap","playerNames",
-  "downloadWrap","appVersionTag",
-  "engineCard","setupToggleBtn","setupBody","setupSummaryPill","engineMsg","engHostName",
-  "step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","standbyToggle","copyLogBtn","engLog",
-  "memberList","kpiUptime","kpiSessions","kpiAvg","kpiRam","analyticsBars","sessionFeed",
-  "rulesToggleBtn","rulesBody","rulesGrid"
+  "statusText","statusMeta","mainBtn","liveStages","stageWorld","stageTunnel","stageBedrock","actionMsg",
+  "joinAddress","joinPort","copyAddrBtn","playersOnline","ramWrap","ramUsed","playerNamesWrap","playerNames",
+  "downloadWrap","appVersionTag","memberList",
+  "kpiUptime","kpiSessions","kpiRam","kpiData","chartTitle","studioChart","analyticsBars",
+  "dbSearch","dbCountPill","dbTableBody","rulesGrid",
+  "setupSummaryPill","engineMsg","engHostName","step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","standbyToggle","copyLogBtn","engLog"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
 function esc(s){
@@ -42,10 +48,29 @@ function fmtMinutes(m){
   if(h) return h+"h";
   return r+"m";
 }
+function fmtMb(mb){
+  mb = Number(mb) || 0;
+  if(mb <= 0) return "0 MB";
+  return mb >= 1024 ? (mb/1024).toFixed(2)+" GB" : Math.round(mb)+" MB";
+}
 function fmtRam(mb){
   mb = Number(mb) || 0;
   if(mb <= 0) return "";
   return mb >= 1024 ? (mb/1024).toFixed(1)+" GB RAM" : Math.round(mb)+" MB RAM";
+}
+function estSessionDataMb(min){
+  // ~68 MB cloud world sync (34 down + 34 up) + ~1.5 MB/min (~90 MB/hr) gameplay traffic
+  return 68 + Math.max(0, min) * 1.5;
+}
+function fmtAgo(iso){
+  var t = new Date(iso).getTime();
+  if(isNaN(t)) return "";
+  var min = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if(min < 1) return "just now";
+  if(min < 60) return min + "m ago";
+  var h = Math.round(min / 60);
+  if(h < 48) return h + "h ago";
+  return Math.round(h / 24) + "d ago";
 }
 function sbUrl(path){ return cfg.supabaseUrl.replace(/\/$/,"") + "/rest/v1/" + path; }
 function sbHeaders(extra){
@@ -82,9 +107,8 @@ function phoneEngineReady(){
   return !!(enginePlugin && engine.installed && engine.hasPlayitCfg);
 }
 function parseAddr(){
-  var raw = (cloud.status && cloud.status.join_address) ? String(cloud.status.join_address) : DEFAULT_JOIN;
-  var parts = raw.split(":");
-  return { host: parts[0] || DEFAULT_HOST, port: parts[1] || DEFAULT_PORT };
+  // Always display clean custom domain play.epicvibe.me
+  return { host: DEFAULT_HOST, port: DEFAULT_PORT };
 }
 function parsePlayerNames(){
   var st = cloud.status;
@@ -100,8 +124,66 @@ function setMsg(text, bad){
   els.actionMsg.textContent = text || "";
   els.actionMsg.className = "feedback" + (bad ? " bad" : "");
 }
+function copyTextSafe(text, okMsg){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){ setMsg(okMsg); }).catch(function(){ fallbackCopy(text, okMsg); });
+  } else {
+    fallbackCopy(text, okMsg);
+  }
+}
+function fallbackCopy(text, okMsg){
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.focus(); ta.select();
+    document.execCommand("copy"); document.body.removeChild(ta);
+    setMsg(okMsg);
+  } catch(e){ setMsg("Long-press to copy.", true); }
+}
 
-/* ---------- render ---------- */
+/* ---------- Navigation Drawer ---------- */
+function setDrawer(open){
+  if(els.navDrawer){
+    els.navDrawer.classList.toggle("open", open);
+    els.navDrawer.setAttribute("aria-hidden", open ? "false" : "true");
+  }
+  if(els.drawerBackdrop) els.drawerBackdrop.hidden = !open;
+}
+function showPage(name){
+  activePage = name;
+  ["home","analytics","database","rules","settings"].forEach(function(p){
+    var el = document.getElementById("page-" + p);
+    if(el) el.hidden = (p !== name);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll(".nav-item"), function(b){
+    b.classList.toggle("active", b.getAttribute("data-page") === name);
+  });
+  setDrawer(false);
+  renderAll();
+  window.scrollTo(0, 0);
+}
+if(els.menuBtn) els.menuBtn.addEventListener("click", function(){ setDrawer(true); });
+if(els.drawerCloseBtn) els.drawerCloseBtn.addEventListener("click", function(){ setDrawer(false); });
+if(els.drawerBackdrop) els.drawerBackdrop.addEventListener("click", function(){ setDrawer(false); });
+Array.prototype.forEach.call(document.querySelectorAll(".nav-item"), function(b){
+  b.addEventListener("click", function(){ showPage(b.getAttribute("data-page") || "home"); });
+});
+Array.prototype.forEach.call(document.querySelectorAll("[data-goto]"), function(b){
+  b.addEventListener("click", function(){ showPage(b.getAttribute("data-goto") || "home"); });
+});
+
+/* ---------- Rendering ---------- */
+function sessionMinutes(s, host){
+  if(typeof s.duration_min === "number" && s.duration_min !== null) return s.duration_min;
+  var a = new Date(s.started_at).getTime();
+  if(isNaN(a)) return 0;
+  if(s.ended_at){
+    var b = new Date(s.ended_at).getTime();
+    return Math.max(0, (b-a)/60000);
+  }
+  if(s.host_name === host) return Math.max(0, (Date.now()-a)/60000);
+  return 0;
+}
 
 function renderStatus(){
   var st = cloud.status;
@@ -121,9 +203,7 @@ function renderStatus(){
 
   var names = host ? parsePlayerNames() : [];
   els.playerNamesWrap.hidden = names.length === 0;
-  els.playerNames.innerHTML = names.map(function(n){
-    return '<span class="chip">'+esc(n)+'</span>';
-  }).join("");
+  els.playerNames.innerHTML = names.map(function(n){ return '<span class="chip">'+esc(n)+'</span>'; }).join("");
 
   var showStages = !!(engine.running && (engine.state === "starting" || engine.state === "hosting"));
   if(els.liveStages) els.liveStages.hidden = !showStages;
@@ -139,252 +219,199 @@ function renderStatus(){
   }
 
   if(!cloudOn){
-    els.statusDot.className = "dot off";
-    els.livePill.className = "status-pill off";
-    els.livePill.textContent = "NO CONFIG";
-    els.statusText.textContent = "Not connected";
-    els.statusMeta.textContent = "Missing database config.";
-    els.mainBtn.disabled = true;
+    els.statusDot.className = "dot off"; els.livePill.className = "status-pill off";
+    els.livePill.textContent = "NO CONFIG"; els.statusText.textContent = "Not connected";
+    els.statusMeta.textContent = "Missing database config."; els.mainBtn.disabled = true;
   } else if(!cloud.ok){
-    els.statusDot.className = "dot warn";
-    els.livePill.className = "status-pill warn";
-    els.livePill.textContent = "OFFLINE";
-    els.statusText.textContent = "No internet";
-    els.statusMeta.textContent = "Retrying automatically...";
-    els.mainBtn.disabled = true;
+    els.statusDot.className = "dot warn"; els.livePill.className = "status-pill warn";
+    els.livePill.textContent = "OFFLINE"; els.statusText.textContent = "No internet";
+    els.statusMeta.textContent = "Retrying automatically..."; els.mainBtn.disabled = true;
   } else if(engine.running && engine.state === "installing"){
-    els.statusDot.className = "dot warn";
-    els.livePill.className = "status-pill warn";
-    els.livePill.textContent = "SETTING UP";
-    els.statusText.textContent = "Setting up server...";
-    els.statusMeta.textContent = engine.message || "Please keep app open on Wi-Fi.";
-    els.mainBtn.textContent = "Setting up...";
-    els.mainBtn.className = "big-btn start";
-    els.mainBtn.disabled = true;
+    els.statusDot.className = "dot warn"; els.livePill.className = "status-pill warn";
+    els.livePill.textContent = "SETTING UP"; els.statusText.textContent = "Setting up server...";
+    els.statusMeta.textContent = engine.message || "Keep app open on Wi-Fi.";
+    els.mainBtn.textContent = "Setting up..."; els.mainBtn.className = "big-btn start"; els.mainBtn.disabled = true;
   } else if(engine.running && engine.state === "starting"){
-    els.statusDot.className = "dot warn";
-    els.livePill.className = "status-pill warn";
-    els.livePill.textContent = "BOOTING";
-    els.statusText.textContent = engine.signalingReady ? "Almost ready..." : "Starting server...";
-    els.statusMeta.textContent = engine.message || "Wait ~1–2 min on phone before joining.";
-    els.mainBtn.textContent = "Cancel & Stop";
-    els.mainBtn.className = "big-btn stop";
-    els.mainBtn.disabled = false;
+    els.statusDot.className = "dot warn"; els.livePill.className = "status-pill warn";
+    els.livePill.textContent = "BOOTING"; els.statusText.textContent = engine.signalingReady ? "Almost ready..." : "Starting server...";
+    els.statusMeta.textContent = engine.message || "Waiting for World, Tunnel & Bedrock.";
+    els.mainBtn.textContent = "Cancel & Stop"; els.mainBtn.className = "big-btn stop"; els.mainBtn.disabled = false;
   } else if(engine.running && engine.state === "stopping"){
-    els.statusDot.className = "dot warn";
-    els.livePill.className = "status-pill warn";
-    els.livePill.textContent = "SAVING";
-    els.statusText.textContent = "Saving world...";
-    els.statusMeta.textContent = engine.message || "Please wait a moment.";
-    els.mainBtn.textContent = "Saving...";
-    els.mainBtn.className = "big-btn stop";
-    els.mainBtn.disabled = true;
+    els.statusDot.className = "dot warn"; els.livePill.className = "status-pill warn";
+    els.livePill.textContent = "SAVING"; els.statusText.textContent = "Saving world...";
+    els.statusMeta.textContent = engine.message || "Uploading backup...";
+    els.mainBtn.textContent = "Saving..."; els.mainBtn.className = "big-btn stop"; els.mainBtn.disabled = true;
   } else if((engine.running && engine.state === "hosting") || (host && !stale)){
     var liveName = (engine.running && engine.activeHost) ? engine.activeHost : host;
-    els.statusDot.className = "dot on";
-    els.livePill.className = "status-pill on";
-    els.livePill.textContent = "LIVE";
-    els.statusText.textContent = liveName ? (liveName + " is hosting") : "Server is LIVE";
-    els.statusMeta.textContent = (engine.running && !engine.bdsReady)
-      ? "Booting world..."
-      : "Connected! Open Minecraft and join now.";
-    els.mainBtn.textContent = "Stop Server";
-    els.mainBtn.className = "big-btn stop";
-    els.mainBtn.disabled = false;
+    els.statusDot.className = "dot on"; els.livePill.className = "status-pill on";
+    els.livePill.textContent = "LIVE"; els.statusText.textContent = liveName ? (liveName + " is hosting") : "Server is LIVE";
+    els.statusMeta.textContent = "Tap Copy above and join play.epicvibe.me";
+    els.mainBtn.textContent = "Stop Server"; els.mainBtn.className = "big-btn stop"; els.mainBtn.disabled = false;
   } else {
-    els.statusDot.className = "dot off";
-    els.livePill.className = "status-pill off";
+    els.statusDot.className = "dot off"; els.livePill.className = "status-pill off";
     els.livePill.textContent = "OFFLINE";
     els.statusText.textContent = host && stale ? (host + " disconnected") : "Server is Offline";
-    els.statusMeta.textContent = phoneEngineReady()
-      ? "Tap Start Server to host from this phone."
-      : "Tap Start Server to begin playing.";
-    els.mainBtn.textContent = "Start Server";
-    els.mainBtn.className = "big-btn start";
-    els.mainBtn.disabled = false;
+    els.statusMeta.textContent = phoneEngineReady() ? "Tap Start Server to host from this phone." : "Tap Start Server to begin playing.";
+    els.mainBtn.textContent = "Start Server"; els.mainBtn.className = "big-btn start"; els.mainBtn.disabled = false;
   }
-}
-
-function sessionMinutes(s, host){
-  if(typeof s.duration_min === "number" && s.duration_min !== null) return s.duration_min;
-  var a = new Date(s.started_at).getTime();
-  if(isNaN(a)) return 0;
-  if(s.ended_at){
-    var b = new Date(s.ended_at).getTime();
-    return Math.max(0, (b-a)/60000);
-  }
-  if(s.host_name === host) return Math.max(0, (Date.now()-a)/60000);
-  return 0;
 }
 
 function renderMembers(){
+  if(!els.memberList) return;
   var host = currentHost();
   var totals = {};
   (cloud.sessions || []).forEach(function(s){
     if(!s || !s.host_name) return;
-    var n = String(s.host_name);
-    totals[n] = (totals[n] || 0) + sessionMinutes(s, host);
+    totals[s.host_name] = (totals[s.host_name] || 0) + sessionMinutes(s, host);
   });
   if(host && totals[host] == null) totals[host] = 0;
-
   var names = Object.keys(totals).sort(function(a, b){
     if(a === host && b !== host) return -1;
     if(b === host && a !== host) return 1;
-    return (totals[b] || 0) - (totals[a] || 0);
+    return totals[b] - totals[a];
   });
+  els.memberList.innerHTML = names.length ? names.slice(0, 5).map(function(n){
+    var live = n === host;
+    return '<div class="host-row'+(live?' live':'')+'"><strong>'+esc(n)+(live?' • Now':'')+'</strong><span class="host-time">'+esc(fmtMinutes(totals[n]))+'</span></div>';
+  }).join("") : '<div class="empty-text">No sessions yet.</div>';
+}
 
-  if(!names.length){
-    els.memberList.innerHTML = '<div class="empty-text">No sessions yet.</div>';
+/* ---------- YouTube Studio-style Analytics ---------- */
+function rangeCutoff(r){
+  if(r === "24h") return Date.now() - 24 * 3600 * 1000;
+  if(r === "7d") return Date.now() - 7 * 86400 * 1000;
+  if(r === "30d") return Date.now() - 30 * 86400 * 1000;
+  return 0;
+}
+
+function renderStudioChart(points, unitFmt){
+  if(!els.studioChart) return;
+  if(!points.length){
+    els.studioChart.innerHTML = '<div class="chart-empty">No data in this time range yet.</div>';
     return;
   }
-  els.memberList.innerHTML = names.map(function(n){
-    var live = n === host;
-    return '<div class="host-row'+(live?' live':'')+'">'
-      + '<strong>'+esc(n)+(live?' • Now':'')+'</strong>'
-      + '<span class="host-time">'+esc(fmtMinutes(totals[n]))+'</span>'
-      + '</div>';
+  var W = 520, H = 190, PL = 42, PR = 14, PT = 16, PB = 28;
+  var iw = W - PL - PR, ih = H - PT - PB;
+  var maxV = Math.max.apply(null, points.map(function(p){ return p.val; }).concat([1]));
+  var stepX = points.length > 1 ? iw / (points.length - 1) : 0;
+
+  var coords = points.map(function(p, i){
+    var x = PL + (points.length > 1 ? i * stepX : iw / 2);
+    var y = PT + ih - (p.val / maxV) * ih;
+    return { x: x, y: y, label: p.label, val: p.val };
+  });
+
+  var pathD = coords.map(function(c, i){ return (i === 0 ? "M" : "L") + c.x.toFixed(1) + "," + c.y.toFixed(1); }).join(" ");
+  var areaD = pathD + " L" + coords[coords.length-1].x.toFixed(1) + "," + (PT + ih) + " L" + coords[0].x.toFixed(1) + "," + (PT + ih) + " Z";
+
+  var grid = [0, 0.5, 1].map(function(f){
+    var y = PT + ih - f * ih;
+    return '<line x1="'+PL+'" y1="'+y.toFixed(1)+'" x2="'+(W-PR)+'" y2="'+y.toFixed(1)+'" stroke="rgba(255,255,255,0.08)" stroke-dasharray="3,4"/>'
+      + '<text x="'+(PL-6)+'" y="'+(y+4).toFixed(1)+'" text-anchor="end" fill="rgba(216,232,208,0.55)" font-size="10">'+esc(unitFmt(maxV*f))+'</text>';
   }).join("");
-}
 
-var lastRenderedLog = "";
-function copyTextSafe(text, okMsg){
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(function(){
-      setMsg(okMsg);
-    }).catch(function(){ fallbackCopy(text, okMsg); });
-  } else {
-    fallbackCopy(text, okMsg);
-  }
-}
-function fallbackCopy(text, okMsg){
-  try {
-    var ta = document.createElement("textarea");
-    ta.value = text;
-    ta.style.position = "fixed";
-    ta.style.opacity = "0";
-    document.body.appendChild(ta);
-    ta.focus();
-    ta.select();
-    document.execCommand("copy");
-    document.body.removeChild(ta);
-    setMsg(okMsg);
-  } catch (e) {
-    setMsg("Long-press the log box to copy.", true);
-  }
-}
+  var dots = coords.map(function(c){
+    return '<circle cx="'+c.x.toFixed(1)+'" cy="'+c.y.toFixed(1)+'" r="3.6" fill="#a6f07e" stroke="#08110c" stroke-width="1.5"><title>'+esc(c.label + ": " + unitFmt(c.val))+'</title></circle>';
+  }).join("");
 
-function renderEngine(){
-  if(!enginePlugin || !els.engineCard) return;
-  els.engineCard.hidden = false;
+  var xLabels = "";
+  var idxs = coords.length <= 5 ? coords.map(function(_,i){return i;}) : [0, Math.floor((coords.length-1)/2), coords.length-1];
+  idxs.forEach(function(i){
+    var c = coords[i];
+    xLabels += '<text x="'+c.x.toFixed(1)+'" y="'+(H-8)+'" text-anchor="middle" fill="rgba(216,232,208,0.55)" font-size="10">'+esc(c.label)+'</text>';
+  });
 
-  var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 11 ? "v3.0.0"
-    : (installedApkCode === 10 ? "v2.0.7 (old)"
-    : (installedApkCode === 9 ? "v2.0.6 (old)"
-    : (installedApkCode === 8 ? "v2.0.5 (old)"
-    : (installedApkCode === 7 ? "v2.0.4 (old)"
-    : (installedApkCode === 6 ? "v2.0.3 (old)"
-    : (installedApkCode === 5 ? "v2.0.2 (old)"
-    : (installedApkCode === 4 ? "v2.0.1 (old)"
-    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web"))))))));
-  els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
-  els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
-  els.engineMsg.textContent = ready
-    ? "This phone is ready — just tap Start Server above."
-    : (engine.message || "Finish these 2 steps once to host straight from your phone.");
-
-  function mark(iconEl, btnEl, done, doneText, todoText){
-    if(!iconEl || !btnEl) return;
-    iconEl.className = "step-dot" + (done ? " done" : "");
-    iconEl.textContent = done ? "✓" : iconEl.getAttribute("data-num");
-    btnEl.textContent = done ? doneText : todoText;
-    btnEl.className = "step-btn" + (done ? " done" : "");
-    btnEl.disabled = !!engine.running;
-  }
-  if(els.step1Icon && !els.step1Icon.getAttribute("data-num")){
-    els.step1Icon.setAttribute("data-num","1");
-    if(els.step2Icon) els.step2Icon.setAttribute("data-num","2");
-  }
-  mark(els.step1Icon, els.engInstallBtn, !!engine.installed, "Re-run", engine.state==="installing" ? "Working..." : "Set up");
-  mark(els.step2Icon, els.engImportPlayitBtn, !!engine.hasPlayitCfg, "Change", "Pick file");
-
-  if(els.engHostName && document.activeElement !== els.engHostName && !els.engHostName.value && engine.hostName){
-    els.engHostName.value = engine.hostName;
-  }
-  var nextLog = engine.logTail || "No logs yet.";
-  if(els.engLog && nextLog !== lastRenderedLog){
-    els.engLog.textContent = nextLog;
-    lastRenderedLog = nextLog;
-  }
-}
-
-function renderAll(){
-  renderStatus();
-  renderMembers();
-  renderAnalytics();
-  renderRules();
-  renderEngine();
-}
-
-var selectedRange = "24h";
-var standbyPendingTimer = null;
-
-function rangeMs(r){
-  if(r === "24h") return 24 * 60 * 60 * 1000;
-  if(r === "7d") return 7 * 24 * 60 * 60 * 1000;
-  return 30 * 24 * 60 * 60 * 1000;
-}
-
-function fmtAgo(iso){
-  var t = new Date(iso).getTime();
-  if(isNaN(t)) return "";
-  var min = Math.max(0, Math.round((Date.now() - t) / 60000));
-  if(min < 1) return "now";
-  if(min < 60) return min + "m ago";
-  var h = Math.round(min / 60);
-  if(h < 48) return h + "h ago";
-  return Math.round(h / 24) + "d ago";
+  els.studioChart.innerHTML =
+    '<svg viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="none">'
+    + '<defs><linearGradient id="tvArea" x1="0" y1="0" x2="0" y2="1">'
+    + '<stop offset="0%" stop-color="#72ee7a" stop-opacity="0.38"/>'
+    + '<stop offset="100%" stop-color="#72ee7a" stop-opacity="0.02"/></linearGradient></defs>'
+    + grid
+    + '<path d="'+areaD+'" fill="url(#tvArea)"/>'
+    + '<path d="'+pathD+'" fill="none" stroke="#8df087" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>'
+    + dots + xLabels + '</svg>';
 }
 
 function renderAnalytics(){
   if(!els.kpiUptime) return;
   var host = currentHost();
-  var cutoff = Date.now() - rangeMs(selectedRange);
+  var cutoff = rangeCutoff(selectedRange);
   var list = (cloud.sessions || []).filter(function(s){
     var t = new Date(s.started_at).getTime();
     return !isNaN(t) && t >= cutoff;
-  });
-  var totalMin = 0, peakRam = 0;
+  }).slice().reverse();
+
+  var totalMin = 0, peakRam = 0, totalData = 0;
   var byHost = {};
+  var points = [];
+
   list.forEach(function(s){
     var m = sessionMinutes(s, host);
-    totalMin += m;
     var r = Number(s.peak_ram_mb) || 0;
+    var d = estSessionDataMb(m);
+    totalMin += m; totalData += d;
     if(r > peakRam) peakRam = r;
     var n = String(s.host_name || "Host");
-    byHost[n] = (byHost[n] || 0) + m;
+    if(!byHost[n]) byHost[n] = { min:0, count:0, data:0, maxRam:0 };
+    byHost[n].min += m; byHost[n].count += 1; byHost[n].data += d;
+    if(r > byHost[n].maxRam) byHost[n].maxRam = r;
+
+    var dt = new Date(s.started_at);
+    var lbl = selectedRange === "24h"
+      ? dt.toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})
+      : dt.toLocaleDateString([], {month:"short", day:"numeric"});
+    var val = selectedMetric === "time" ? m : (selectedMetric === "ram" ? r : d);
+    points.push({ label: lbl, val: val });
   });
+
   els.kpiUptime.textContent = fmtMinutes(totalMin);
   els.kpiSessions.textContent = String(list.length);
-  els.kpiAvg.textContent = list.length ? fmtMinutes(totalMin / list.length) : "0m";
-  els.kpiRam.textContent = peakRam ? (peakRam >= 1024 ? (peakRam/1024).toFixed(1)+" GB" : peakRam+" MB") : "—";
+  els.kpiRam.textContent = peakRam ? fmtRam(peakRam).replace(" RAM","") : "—";
+  els.kpiData.textContent = fmtMb(totalData);
 
-  var hosts = Object.keys(byHost).sort(function(a,b){ return byHost[b] - byHost[a]; });
-  var maxM = hosts.length ? Math.max(1, byHost[hosts[0]]) : 1;
+  if(els.chartTitle){
+    els.chartTitle.textContent = selectedMetric === "time" ? "Playtime trend"
+      : (selectedMetric === "ram" ? "Peak RAM trend" : "Est. data usage trend");
+  }
+  var unitFmt = selectedMetric === "time" ? fmtMinutes : (selectedMetric === "ram" ? function(v){ return Math.round(v)+" MB"; } : fmtMb);
+  renderStudioChart(points, unitFmt);
+
+  var hosts = Object.keys(byHost).sort(function(a,b){ return byHost[b].min - byHost[a].min; });
+  var maxM = hosts.length ? Math.max(1, byHost[hosts[0]].min) : 1;
   if(els.analyticsBars){
     els.analyticsBars.innerHTML = hosts.length ? hosts.map(function(n){
-      var pct = Math.max(6, Math.round((byHost[n] / maxM) * 100));
-      return '<div class="bar-row"><div class="bar-top"><strong>'+esc(n)+'</strong><span>'+esc(fmtMinutes(byHost[n]))+'</span></div>'
-        + '<div class="bar-track"><div class="bar-fill" style="width:'+pct+'%"></div></div></div>';
-    }).join("") : '<div class="empty-text">No sessions in this range yet.</div>';
+      var h = byHost[n];
+      var pct = Math.max(6, Math.round((h.min / maxM) * 100));
+      var cpuTier = h.min >= 120 ? "Heavy" : (h.min >= 20 ? "Normal" : "Light");
+      return '<div class="bar-row">'
+        + '<div class="bar-top"><strong>'+esc(n)+'</strong><span>'+esc(fmtMinutes(h.min))+' ('+h.count+' run'+(h.count===1?'':'s')+')</span></div>'
+        + '<div class="bar-track"><div class="bar-fill" style="width:'+pct+'%"></div></div>'
+        + '<div class="bar-sub"><span>Est. data: '+esc(fmtMb(h.data))+'</span><span>RAM: '+esc(h.maxRam ? fmtMb(h.maxRam) : "—")+' • CPU: '+cpuTier+'</span></div>'
+        + '</div>';
+    }).join("") : '<div class="empty-text">No host sessions yet.</div>';
   }
-  if(els.sessionFeed){
-    els.sessionFeed.innerHTML = list.slice(0, 8).map(function(s){
-      var m = fmtMinutes(sessionMinutes(s, host));
-      var ram = s.peak_ram_mb ? (" • " + (s.peak_ram_mb >= 1024 ? (s.peak_ram_mb/1024).toFixed(1)+"G" : s.peak_ram_mb+"M")) : "";
-      return '<div class="feed-item"><span><strong>'+esc(s.host_name || "Host")+'</strong> '+esc(fmtAgo(s.started_at))+'</span><span>'+esc(m)+esc(ram)+'</span></div>';
-    }).join("");
-  }
+}
+
+function renderDatabase(){
+  if(!els.dbTableBody) return;
+  var host = currentHost();
+  var q = (els.dbSearch && els.dbSearch.value || "").trim().toLowerCase();
+  var rows = (cloud.sessions || []).filter(function(s){
+    if(!q) return true;
+    return String(s.host_name || "").toLowerCase().indexOf(q) !== -1;
+  });
+  if(els.dbCountPill) els.dbCountPill.textContent = rows.length + " rows";
+  els.dbTableBody.innerHTML = rows.length ? rows.map(function(s){
+    var m = sessionMinutes(s, host);
+    var live = !s.ended_at && s.host_name === host;
+    return '<tr>'
+      + '<td>'+(live?'<span class="db-live-dot"></span>':'')+'<strong>'+esc(s.host_name || "Host")+'</strong></td>'
+      + '<td>'+esc(fmtAgo(s.started_at))+'</td>'
+      + '<td>'+esc(fmtMinutes(m))+'</td>'
+      + '<td>'+esc(s.peak_ram_mb ? fmtMb(s.peak_ram_mb) : "—")+'</td>'
+      + '<td>'+esc(fmtMb(estSessionDataMb(m)))+'</td>'
+      + '</tr>';
+  }).join("") : '<tr><td colspan="5" class="empty-text">No matching sessions.</td></tr>';
 }
 
 function renderRules(){
@@ -404,19 +431,68 @@ function renderRules(){
   }).join("");
 }
 
+function renderEngine(){
+  if(!enginePlugin) return;
+  if(els.navSettingsBtn) els.navSettingsBtn.hidden = false;
+
+  var ready = phoneEngineReady();
+  var apkLabel = installedApkCode >= 11 ? "v3.0.0"
+    : (installedApkCode === 10 ? "v2.0.7 (old)"
+    : (installedApkCode === 9 ? "v2.0.6 (old)"
+    : (installedApkCode === 8 ? "v2.0.5 (old)"
+    : (installedApkCode === 7 ? "v2.0.4 (old)"
+    : (installedApkCode === 6 ? "v2.0.3 (old)" : "web")))));
+  if(els.setupSummaryPill){
+    els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
+    els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
+  }
+  if(els.engineMsg){
+    els.engineMsg.textContent = ready ? "This phone is ready — just tap Start Server on Home." : (engine.message || "Finish these 2 steps once.");
+  }
+  function mark(iconEl, btnEl, done, doneText, todoText){
+    if(!iconEl || !btnEl) return;
+    iconEl.className = "step-dot" + (done ? " done" : "");
+    iconEl.textContent = done ? "✓" : iconEl.getAttribute("data-num");
+    btnEl.textContent = done ? doneText : todoText;
+    btnEl.className = "step-btn" + (done ? " done" : "");
+    btnEl.disabled = !!engine.running;
+  }
+  if(els.step1Icon && !els.step1Icon.getAttribute("data-num")){
+    els.step1Icon.setAttribute("data-num","1");
+    if(els.step2Icon) els.step2Icon.setAttribute("data-num","2");
+  }
+  mark(els.step1Icon, els.engInstallBtn, !!engine.installed, "Re-run", engine.state==="installing" ? "Working..." : "Set up");
+  mark(els.step2Icon, els.engImportPlayitBtn, !!engine.hasPlayitCfg, "Change", "Pick file");
+  if(els.engHostName && document.activeElement !== els.engHostName && !els.engHostName.value && engine.hostName){
+    els.engHostName.value = engine.hostName;
+  }
+  var nextLog = engine.logTail || "No logs yet.";
+  if(els.engLog && nextLog !== lastRenderedLog){
+    els.engLog.textContent = nextLog;
+    lastRenderedLog = nextLog;
+  }
+}
+
+function renderAll(){
+  renderStatus();
+  renderMembers();
+  if(activePage === "analytics") renderAnalytics();
+  if(activePage === "database") renderDatabase();
+  if(activePage === "rules") renderRules();
+  renderEngine();
+}
+
 function maybeAutoHandoff(){
   if(!els.standbyToggle || !els.standbyToggle.checked) return;
   if(!cloud.ok || !phoneEngineReady() || engine.running) return;
   var host = currentHost();
-  var stale = isStale();
-  if(host && !stale){
+  if(host && !isStale()){
     if(standbyPendingTimer){ clearTimeout(standbyPendingTimer); standbyPendingTimer = null; }
     return;
   }
   if(standbyPendingTimer) return;
-  // Random small delay (3-10s) so multiple standby phones don't collide
   var delay = 3000 + Math.floor(Math.random() * 7000);
-  setMsg("Standby ready — taking over hosting in " + Math.round(delay/1000) + "s...");
+  setMsg("Standby ready — taking over in " + Math.round(delay/1000) + "s...");
   standbyPendingTimer = setTimeout(function(){
     standbyPendingTimer = null;
     if(!els.standbyToggle.checked || engine.running) return;
@@ -426,8 +502,7 @@ function maybeAutoHandoff(){
   }, delay);
 }
 
-/* ---------- actions ---------- */
-
+/* ---------- Events ---------- */
 els.mainBtn.addEventListener("click", function(){
   var host = currentHost();
   var live = !!(host && !isStale());
@@ -444,14 +519,10 @@ els.mainBtn.addEventListener("click", function(){
       .catch(function(e){ setMsg(e.message, true); renderStatus(); });
     return;
   }
-
-  // Start server (auto-runs setup inside the same Start Server button if needed!)
   if(enginePlugin && !engine.installed){
     setMsg("First-time setup started — please stay on Wi-Fi...");
     els.mainBtn.disabled = true;
-    enginePlugin.installRuntime()
-      .then(refreshEngine)
-      .catch(function(e){ setMsg(e.message, true); renderStatus(); });
+    enginePlugin.installRuntime().then(refreshEngine).catch(function(e){ setMsg(e.message, true); renderStatus(); });
     return;
   }
   if(phoneEngineReady()){
@@ -459,53 +530,41 @@ els.mainBtn.addEventListener("click", function(){
     setMsg("Starting server on this phone...");
     els.mainBtn.disabled = true;
     enginePlugin.startHost({hostName: name, joinAddress: DEFAULT_JOIN})
-      .then(refreshEngine)
-      .catch(function(e){ setMsg(e.message, true); renderStatus(); });
+      .then(refreshEngine).catch(function(e){ setMsg(e.message, true); renderStatus(); });
     return;
   }
   if(enginePlugin && !engine.hasPlayitCfg){
-    if(els.setupBody) els.setupBody.hidden = false;
-    if(els.setupToggleBtn) els.setupToggleBtn.setAttribute("aria-expanded", "true");
-    setMsg("Pick your tunnel file (playit.toml) in Host settings once.", true);
+    showPage("settings");
+    setMsg("Pick your tunnel file once in Host Settings.", true);
     return;
   }
-
   els.mainBtn.disabled = true;
   sbInsert("tv_commands", {command_text:"HOST_START", issued_by:"host", status:"queued"})
-    .then(function(){
-      setMsg(enginePlugin ? "Finish 'Host on this phone' below to host here." : "Start request sent!");
-      return sync();
-    })
+    .then(function(){ setMsg("Start request sent!"); return sync(); })
     .catch(function(e){ setMsg(e.message, true); renderStatus(); });
 });
 
 els.copyAddrBtn.addEventListener("click", function(){
-  var addr = parseAddr();
-  if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(addr.host).then(function(){
-      setMsg("Copied: " + addr.host + " (Port " + addr.port + ")");
-    }).catch(function(){
-      setMsg(addr.host + " • Port " + addr.port);
-    });
-  } else {
-    setMsg(addr.host + " • Port " + addr.port);
-  }
+  copyTextSafe(DEFAULT_HOST, "Copied: " + DEFAULT_HOST + " (Port " + DEFAULT_PORT + ")");
 });
 
-if(els.setupToggleBtn && els.setupBody){
-  els.setupToggleBtn.addEventListener("click", function(){
-    var open = els.setupBody.hidden;
-    els.setupBody.hidden = !open;
-    els.setupToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+Array.prototype.forEach.call(document.querySelectorAll(".range-tab"), function(btn){
+  btn.addEventListener("click", function(){
+    selectedRange = btn.getAttribute("data-range") || "24h";
+    Array.prototype.forEach.call(document.querySelectorAll(".range-tab"), function(b){ b.classList.toggle("active", b === btn); });
+    renderAnalytics();
   });
-}
-if(els.rulesToggleBtn && els.rulesBody){
-  els.rulesToggleBtn.addEventListener("click", function(){
-    var open = els.rulesBody.hidden;
-    els.rulesBody.hidden = !open;
-    els.rulesToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+});
+Array.prototype.forEach.call(document.querySelectorAll(".metric-tab"), function(btn){
+  btn.addEventListener("click", function(){
+    selectedMetric = btn.getAttribute("data-metric") || "time";
+    Array.prototype.forEach.call(document.querySelectorAll(".metric-tab"), function(b){ b.classList.toggle("active", b === btn); });
+    renderAnalytics();
   });
-}
+});
+if(els.dbSearch) els.dbSearch.addEventListener("input", renderDatabase);
+if(els.copyLogBtn) els.copyLogBtn.addEventListener("click", function(){ copyTextSafe((els.engLog && els.engLog.textContent) || "No logs yet.", "Log copied!"); });
+
 if(els.standbyToggle){
   try { els.standbyToggle.checked = localStorage.getItem("tv_standby") === "1"; } catch(e){}
   els.standbyToggle.addEventListener("change", function(){
@@ -514,96 +573,24 @@ if(els.standbyToggle){
     else if(standbyPendingTimer){ clearTimeout(standbyPendingTimer); standbyPendingTimer = null; }
   });
 }
-Array.prototype.forEach.call(document.querySelectorAll(".range-tab"), function(btn){
-  btn.addEventListener("click", function(){
-    selectedRange = btn.getAttribute("data-range") || "24h";
-    Array.prototype.forEach.call(document.querySelectorAll(".range-tab"), function(b){
-      b.classList.toggle("active", b === btn);
-    });
-    renderAnalytics();
-  });
-});
 
-if(els.copyLogBtn){
-  els.copyLogBtn.addEventListener("click", function(){
-    var txt = (els.engLog && els.engLog.textContent) || "No logs yet.";
-    copyTextSafe(txt, "Log copied! Paste it in chat.");
-  });
-}
 if(enginePlugin){
-  els.engInstallBtn.addEventListener("click", function(){
+  if(els.engInstallBtn) els.engInstallBtn.addEventListener("click", function(){
     setMsg("Installing server files — stay on Wi-Fi...");
     enginePlugin.installRuntime().then(refreshEngine).catch(function(e){ setMsg(e.message, true); });
   });
-  if(els.engImportPlayitBtn){
-    els.engImportPlayitBtn.addEventListener("click", function(){
-      enginePlugin.importConfig({kind:"playit"})
-        .then(function(){ setMsg("Tunnel file added."); return refreshEngine(); })
-        .catch(function(e){ setMsg(e.message, true); });
-    });
-  }
-  if(els.engHostName){
-    els.engHostName.addEventListener("change", function(){
-      enginePlugin.setHostName({name: els.engHostName.value.trim()}).catch(function(){});
-    });
-  }
-}
-
-/* ---------- sync ---------- */
-
-function refreshEngine(){
-  if(!enginePlugin) return Promise.resolve();
-  return enginePlugin.getState().then(function(st){
-    engine = Object.assign(engine, st || {});
-    renderAll();
-  }).catch(function(){});
-}
-
-function sync(){
-  if(!cloudOn){ renderAll(); return Promise.resolve(); }
-  return Promise.all([
-    sbGet("tv_status?id=eq.1&select=*"),
-    sbGet("tv_rules?id=eq.1&select=*"),
-    sbGet("tv_sessions?select=id,host_name,started_at,ended_at,duration_min,peak_ram_mb&order=started_at.desc&limit=500")
-  ]).then(function(res){
-    cloud.status = (res[0] && res[0][0]) || null;
-    cloud.rules = (res[1] && res[1][0]) || null;
-    cloud.sessions = res[2] || [];
-    cloud.ok = true;
-    cloud.error = "";
-    renderAll();
-    maybeAutoHandoff();
-  }).catch(function(e){
-    cloud.ok = false;
-    cloud.error = e && e.message ? e.message : "Offline";
-    renderAll();
+  if(els.engImportPlayitBtn) els.engImportPlayitBtn.addEventListener("click", function(){
+    enginePlugin.importConfig({kind:"playit"}).then(function(){ setMsg("Tunnel file added."); return refreshEngine(); }).catch(function(e){ setMsg(e.message, true); });
+  });
+  if(els.engHostName) els.engHostName.addEventListener("change", function(){
+    enginePlugin.setHostName({name: els.engHostName.value.trim()}).catch(function(){});
   });
 }
 
-function checkAppVersion(){
-  fetch("./version.json?t=" + Date.now(), {cache:"no-store"})
-    .then(function(r){ return r.ok ? r.json() : null; })
-    .then(function(v){
-      if(!v) return;
-      if(els.appVersionTag && v.webVersion) els.appVersionTag.textContent = "v" + v.webVersion;
-      if(els.downloadWrap && isNativeApp) els.downloadWrap.style.display = "none";
-      if(els.updateBanner && isNativeApp && v.apkVersionCode && installedApkCode > 0 && Number(v.apkVersionCode) > installedApkCode){
-        els.updateBanner.hidden = false;
-        els.updateBannerText.textContent = "New app update (v" + (v.apkVersion || v.apkVersionCode) + ")";
-        if(v.apkUrl) els.updateBannerLink.href = v.apkUrl;
-      }
-    }).catch(function(){});
-}
-
-var updatePollTimer = null;
-function stopUpdatePoll(){
-  if(updatePollTimer){ clearInterval(updatePollTimer); updatePollTimer = null; }
-}
+/* ---------- Self-updater ---------- */
+function stopUpdatePoll(){ if(updatePollTimer){ clearInterval(updatePollTimer); updatePollTimer = null; } }
 function resetUpdateBtn(){
-  if(els.updateBannerLink){
-    els.updateBannerLink.textContent = "Update";
-    els.updateBannerLink.classList.remove("busy");
-  }
+  if(els.updateBannerLink){ els.updateBannerLink.textContent = "Update"; els.updateBannerLink.classList.remove("busy"); }
 }
 function pollSelfUpdate(){
   if(!enginePlugin || typeof enginePlugin.getUpdateStatus !== "function") return;
@@ -615,69 +602,86 @@ function pollSelfUpdate(){
       if(els.updateProgressWrap) els.updateProgressWrap.hidden = false;
       if(els.updateProgressFill) els.updateProgressFill.style.width = pct + "%";
       if(st.downloading){
-        var sizeTxt = (st.totalMb > 0) ? (" " + st.downloadedMb + "/" + st.totalMb + " MB") : "";
-        if(els.updateBannerText) els.updateBannerText.textContent = "Downloading update..." + sizeTxt;
+        if(els.updateBannerText) els.updateBannerText.textContent = "Downloading..." + (st.totalMb > 0 ? " " + st.downloadedMb + "/" + st.totalMb + " MB" : "");
         if(els.updateBannerLink){ els.updateBannerLink.textContent = pct + "%"; els.updateBannerLink.classList.add("busy"); }
       } else if(st.error){
-        stopUpdatePoll();
-        resetUpdateBtn();
+        stopUpdatePoll(); resetUpdateBtn();
         if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
-        if(els.updateBannerText) els.updateBannerText.textContent = "Update failed — tap to retry";
         setMsg(st.error, true);
       } else if(pct >= 100){
-        stopUpdatePoll();
-        resetUpdateBtn();
+        stopUpdatePoll(); resetUpdateBtn();
         if(els.updateBannerText) els.updateBannerText.textContent = "Tap Update in Android popup";
-        setMsg("Update ready — tap Update in the popup!");
       }
     }).catch(function(){});
   }, 400);
 }
-
 if(els.updateBannerLink){
   els.updateBannerLink.addEventListener("click", function(e){
     e.preventDefault();
     var url = els.updateBannerLink.href || "https://scropm7.vercel.app/ToxicVeinHost.apk";
     if(enginePlugin && typeof enginePlugin.downloadAndInstallUpdate === "function" && installedApkCode >= 6){
       if(els.updateBannerLink.classList.contains("busy")) return;
-      els.updateBannerLink.textContent = "Starting...";
-      els.updateBannerLink.classList.add("busy");
+      els.updateBannerLink.textContent = "Starting..."; els.updateBannerLink.classList.add("busy");
       if(els.updateProgressWrap) els.updateProgressWrap.hidden = false;
-      if(els.updateProgressFill) els.updateProgressFill.style.width = "2%";
       enginePlugin.downloadAndInstallUpdate({url: url}).then(function(res){
         if(res && res.status === "need_permission"){
-          resetUpdateBtn();
-          if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
-          if(els.updateBannerText) els.updateBannerText.textContent = "Allow installs once, then tap Update";
-          setMsg("Turn on 'Allow from this source', then come back and tap Update.");
-          return;
+          resetUpdateBtn(); if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
+          setMsg("Turn on 'Allow from this source', then tap Update again."); return;
         }
-        setMsg("Downloading update inside app...");
         pollSelfUpdate();
-      }).catch(function(err){
-        resetUpdateBtn();
-        if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
-        setMsg((err && err.message) || "Update failed.", true);
-      });
-      return;
-    }
-    if(enginePlugin && typeof enginePlugin.openUrl === "function" && installedApkCode >= 5){
-      enginePlugin.openUrl({url: url}).catch(function(){ copyTextSafe(url, "Link copied — paste in Chrome to update."); });
-      setMsg("Opening Chrome to download update...");
+      }).catch(function(err){ resetUpdateBtn(); setMsg((err && err.message) || "Update failed.", true); });
       return;
     }
     copyTextSafe(url, "Link copied — paste in Chrome to update.");
   });
 }
 
-if(isNativeApp && els.downloadWrap) els.downloadWrap.style.display = "none";
-
-if("serviceWorker" in navigator){
-  window.addEventListener("load", function(){
-    navigator.serviceWorker.register("./sw.js").catch(function(){});
+/* ---------- Sync ---------- */
+function refreshEngine(){
+  if(!enginePlugin) return Promise.resolve();
+  return enginePlugin.getState().then(function(st){
+    engine = Object.assign(engine, st || {});
+    renderAll();
+  }).catch(function(){});
+}
+function sync(){
+  if(!cloudOn){ renderAll(); return Promise.resolve(); }
+  return Promise.all([
+    sbGet("tv_status?id=eq.1&select=*"),
+    sbGet("tv_rules?id=eq.1&select=*"),
+    sbGet("tv_sessions?select=id,host_name,started_at,ended_at,duration_min,peak_ram_mb&order=started_at.desc&limit=500")
+  ]).then(function(res){
+    cloud.status = (res[0] && res[0][0]) || null;
+    cloud.rules = (res[1] && res[1][0]) || null;
+    cloud.sessions = res[2] || [];
+    cloud.ok = true; cloud.error = "";
+    renderAll();
+    maybeAutoHandoff();
+  }).catch(function(e){
+    cloud.ok = false; cloud.error = (e && e.message) || "Offline";
+    renderAll();
   });
 }
+function checkAppVersion(){
+  fetch("./version.json?t=" + Date.now(), {cache:"no-store"})
+    .then(function(r){ return r.ok ? r.json() : null; })
+    .then(function(v){
+      if(!v) return;
+      if(els.appVersionTag && v.webVersion) els.appVersionTag.textContent = "v" + v.webVersion;
+      if(els.drawerVerTag && v.webVersion) els.drawerVerTag.textContent = "v" + v.webVersion;
+      if(els.downloadWrap && isNativeApp) els.downloadWrap.style.display = "none";
+      if(els.updateBanner && isNativeApp && v.apkVersionCode && installedApkCode > 0 && Number(v.apkVersionCode) > installedApkCode){
+        els.updateBanner.hidden = false;
+        els.updateBannerText.textContent = "New app update (v" + (v.apkVersion || v.apkVersionCode) + ")";
+        if(v.apkUrl) els.updateBannerLink.href = v.apkUrl;
+      }
+    }).catch(function(){});
+}
 
+if(isNativeApp && els.downloadWrap) els.downloadWrap.style.display = "none";
+if("serviceWorker" in navigator){
+  window.addEventListener("load", function(){ navigator.serviceWorker.register("./sw.js").catch(function(){}); });
+}
 setInterval(function(){ sync(); refreshEngine(); }, POLL_MS);
 document.addEventListener("visibilitychange", function(){ if(!document.hidden){ sync(); refreshEngine(); } });
 window.addEventListener("online", sync);
