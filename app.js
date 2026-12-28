@@ -20,7 +20,7 @@ var setupAutoCollapsed = false;
 
 var els = {};
 [
-  "statusDot","livePill","updateBanner","updateBannerText","updateBannerLink",
+  "statusDot","livePill","updateBanner","updateBannerText","updateBannerLink","updateProgressWrap","updateProgressFill",
   "statusText","statusMeta","mainBtn","actionMsg","joinAddress","joinPort","copyAddrBtn",
   "playersOnline","ramWrap","ramUsed","playerNamesWrap","playerNames",
   "downloadWrap","appVersionTag",
@@ -252,7 +252,10 @@ function renderEngine(){
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 5 ? "v2.0.2" : (installedApkCode === 4 ? "v2.0.1 (old)" : (installedApkCode === 3 ? "v2.0.0 (old)" : "web"));
+  var apkLabel = installedApkCode >= 6 ? "v2.0.3"
+    : (installedApkCode === 5 ? "v2.0.2 (old)"
+    : (installedApkCode === 4 ? "v2.0.1 (old)"
+    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web")));
   els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
@@ -435,10 +438,72 @@ function checkAppVersion(){
     }).catch(function(){});
 }
 
+var updatePollTimer = null;
+function stopUpdatePoll(){
+  if(updatePollTimer){ clearInterval(updatePollTimer); updatePollTimer = null; }
+}
+function resetUpdateBtn(){
+  if(els.updateBannerLink){
+    els.updateBannerLink.textContent = "Update";
+    els.updateBannerLink.classList.remove("busy");
+  }
+}
+function pollSelfUpdate(){
+  if(!enginePlugin || typeof enginePlugin.getUpdateStatus !== "function") return;
+  stopUpdatePoll();
+  updatePollTimer = setInterval(function(){
+    enginePlugin.getUpdateStatus().then(function(st){
+      if(!st) return;
+      var pct = Math.max(0, Math.min(100, Number(st.progress) || 0));
+      if(els.updateProgressWrap) els.updateProgressWrap.hidden = false;
+      if(els.updateProgressFill) els.updateProgressFill.style.width = pct + "%";
+      if(st.downloading){
+        var sizeTxt = (st.totalMb > 0) ? (" " + st.downloadedMb + "/" + st.totalMb + " MB") : "";
+        if(els.updateBannerText) els.updateBannerText.textContent = "Downloading update..." + sizeTxt;
+        if(els.updateBannerLink){ els.updateBannerLink.textContent = pct + "%"; els.updateBannerLink.classList.add("busy"); }
+      } else if(st.error){
+        stopUpdatePoll();
+        resetUpdateBtn();
+        if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
+        if(els.updateBannerText) els.updateBannerText.textContent = "Update failed — tap to retry";
+        setMsg(st.error, true);
+      } else if(pct >= 100){
+        stopUpdatePoll();
+        resetUpdateBtn();
+        if(els.updateBannerText) els.updateBannerText.textContent = "Tap Update in Android popup";
+        setMsg("Update ready — tap Update in the popup!");
+      }
+    }).catch(function(){});
+  }, 400);
+}
+
 if(els.updateBannerLink){
   els.updateBannerLink.addEventListener("click", function(e){
     e.preventDefault();
     var url = els.updateBannerLink.href || "https://scropm7.vercel.app/ToxicVeinHost.apk";
+    if(enginePlugin && typeof enginePlugin.downloadAndInstallUpdate === "function" && installedApkCode >= 6){
+      if(els.updateBannerLink.classList.contains("busy")) return;
+      els.updateBannerLink.textContent = "Starting...";
+      els.updateBannerLink.classList.add("busy");
+      if(els.updateProgressWrap) els.updateProgressWrap.hidden = false;
+      if(els.updateProgressFill) els.updateProgressFill.style.width = "2%";
+      enginePlugin.downloadAndInstallUpdate({url: url}).then(function(res){
+        if(res && res.status === "need_permission"){
+          resetUpdateBtn();
+          if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
+          if(els.updateBannerText) els.updateBannerText.textContent = "Allow installs once, then tap Update";
+          setMsg("Turn on 'Allow from this source', then come back and tap Update.");
+          return;
+        }
+        setMsg("Downloading update inside app...");
+        pollSelfUpdate();
+      }).catch(function(err){
+        resetUpdateBtn();
+        if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
+        setMsg((err && err.message) || "Update failed.", true);
+      });
+      return;
+    }
     if(enginePlugin && typeof enginePlugin.openUrl === "function" && installedApkCode >= 5){
       enginePlugin.openUrl({url: url}).catch(function(){ copyTextSafe(url, "Link copied — paste in Chrome to update."); });
       setMsg("Opening Chrome to download update...");
