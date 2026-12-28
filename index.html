@@ -330,6 +330,40 @@
             <span class="switch-slider"></span>
           </span>
         </label>
+
+        <div id="permChecklist" class="perm-section" hidden>
+          <div class="perm-title">App permissions (recommended)</div>
+          <div class="step-row">
+            <div class="step-info">
+              <span id="permNotifIcon" class="step-dot">!</span>
+              <div>
+                <strong>Notifications</strong>
+                <small>Show server running status</small>
+              </div>
+            </div>
+            <button id="permNotifBtn" class="step-btn" type="button">Allow</button>
+          </div>
+          <div class="step-row">
+            <div class="step-info">
+              <span id="permBatIcon" class="step-dot">!</span>
+              <div>
+                <strong>Keep alive in background</strong>
+                <small>Stop Android killing the server</small>
+              </div>
+            </div>
+            <button id="permBatBtn" class="step-btn" type="button">Allow</button>
+          </div>
+          <div class="step-row">
+            <div class="step-info">
+              <span id="permInstIcon" class="step-dot">!</span>
+              <div>
+                <strong>In-app updates</strong>
+                <small>Install updates right here</small>
+              </div>
+            </div>
+            <button id="permInstBtn" class="step-btn" type="button">Allow</button>
+          </div>
+        </div>
       </div>
 
       <div class="log-head">

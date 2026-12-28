@@ -28,6 +28,8 @@ var updatePollTimer = null;
 var lastRenderedLog = "";
 var lastTelemetryFetch = 0;
 var chartState = null;
+var latestVersionInfo = null;
+var pendingAutoUpdateUrl = "";
 
 var els = {};
 [
@@ -42,7 +44,8 @@ var els = {};
   "rtPulseDot","rtStatusSub","rtPlayersNow","rtPlayersStrip","effActiveLbl","effIdleLbl","effActiveFill","effIdleFill","sparkRangeLbl","rtSparkline",
   "analyticsBars","playerLeaderboard",
   "dbSearch","dbCountPill","dbTableBody","rulesGrid",
-  "setupSummaryPill","engineMsg","engHostName","step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","standbyToggle","copyLogBtn","engLog"
+  "setupSummaryPill","engineMsg","engHostName","step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","standbyToggle","copyLogBtn","engLog",
+  "permChecklist","permNotifIcon","permNotifBtn","permBatIcon","permBatBtn","permInstIcon","permInstBtn"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
 function esc(s){
@@ -917,18 +920,50 @@ function renderRules(){
   }).join("");
 }
 
+function getRealInstalledApkCode(){
+  if(engine && typeof engine.apkVersionCode === "number" && engine.apkVersionCode > 0){
+    return engine.apkVersionCode;
+  }
+  return installedApkCode;
+}
+function evaluateUpdateBanner(){
+  if(!els.updateBanner) return;
+  var v = latestVersionInfo;
+  if(!v) return;
+  if(els.appVersionTag && v.webVersion) els.appVersionTag.textContent = "v" + v.webVersion;
+  if(els.drawerVerTag && v.webVersion) els.drawerVerTag.textContent = "v" + v.webVersion;
+  if(els.downloadWrap && isNativeApp) els.downloadWrap.style.display = "none";
+
+  var realCode = getRealInstalledApkCode();
+  var latestCode = Number(v.apkVersionCode) || 0;
+  if(isNativeApp && latestCode > 0 && realCode > 0 && latestCode > realCode){
+    els.updateBanner.hidden = false;
+    var curLbl = engine.apkVersionName ? ("v" + engine.apkVersionName + " → ") : "";
+    els.updateBannerText.textContent = "Update available (" + curLbl + "v" + (v.apkVersion || latestCode) + ")";
+    if(v.apkUrl) els.updateBannerLink.href = v.apkUrl;
+  } else {
+    els.updateBanner.hidden = true;
+    stopUpdatePoll();
+    resetUpdateBtn();
+    if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
+  }
+}
+
 function renderEngine(){
   if(!enginePlugin) return;
   if(els.navSettingsBtn) els.navSettingsBtn.hidden = false;
 
   var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 12 ? "v3.0.1"
-    : (installedApkCode === 11 ? "v3.0.0 (old)"
-    : (installedApkCode === 10 ? "v2.0.7 (old)"
-    : (installedApkCode === 9 ? "v2.0.6 (old)"
-    : (installedApkCode === 8 ? "v2.0.5 (old)"
-    : (installedApkCode === 7 ? "v2.0.4 (old)"
-    : (installedApkCode === 6 ? "v2.0.3 (old)" : "web"))))));
+  var realCode = getRealInstalledApkCode();
+  var apkLabel = engine.apkVersionName ? ("v" + engine.apkVersionName)
+    : (realCode >= 13 ? "v3.0.2"
+    : (realCode === 12 ? "v3.0.1"
+    : (realCode === 11 ? "v3.0.0"
+    : (realCode === 10 ? "v2.0.7 (old)"
+    : (realCode === 9 ? "v2.0.6 (old)"
+    : (realCode === 8 ? "v2.0.5 (old)"
+    : (realCode === 7 ? "v2.0.4 (old)"
+    : (realCode === 6 ? "v2.0.3 (old)" : "web"))))))));
   if(els.setupSummaryPill){
     els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
     els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
@@ -958,6 +993,26 @@ function renderEngine(){
     els.engLog.textContent = nextLog;
     lastRenderedLog = nextLog;
   }
+
+  // Play Store-style permissions checklist (shown on APK v3.0.2+)
+  if(els.permChecklist){
+    var hasPermInfo = (typeof engine.canInstallPackages === "boolean");
+    els.permChecklist.hidden = !hasPermInfo;
+    if(hasPermInfo){
+      function markPerm(iconEl, btnEl, ok){
+        if(!iconEl || !btnEl) return;
+        iconEl.className = "step-dot" + (ok ? " done" : "");
+        iconEl.textContent = ok ? "✓" : "!";
+        btnEl.textContent = ok ? "Allowed" : "Allow";
+        btnEl.className = "step-btn" + (ok ? " done" : "");
+        btnEl.disabled = !!ok;
+      }
+      markPerm(els.permNotifIcon, els.permNotifBtn, !!engine.hasNotificationPermission);
+      markPerm(els.permBatIcon, els.permBatBtn, !!engine.ignoringBatteryOpt);
+      markPerm(els.permInstIcon, els.permInstBtn, !!engine.canInstallPackages);
+    }
+  }
+  evaluateUpdateBanner();
 }
 
 function renderAll(){
@@ -1083,6 +1138,15 @@ if(enginePlugin){
   if(els.engHostName) els.engHostName.addEventListener("change", function(){
     enginePlugin.setHostName({name: els.engHostName.value.trim()}).catch(function(){});
   });
+  if(els.permNotifBtn) els.permNotifBtn.addEventListener("click", function(){
+    if(enginePlugin.requestNotificationPermission) enginePlugin.requestNotificationPermission().then(function(){ setTimeout(refreshEngine, 800); }).catch(function(){});
+  });
+  if(els.permBatBtn) els.permBatBtn.addEventListener("click", function(){
+    if(enginePlugin.requestBatteryExemption) enginePlugin.requestBatteryExemption().then(function(){ setTimeout(refreshEngine, 800); }).catch(function(){});
+  });
+  if(els.permInstBtn) els.permInstBtn.addEventListener("click", function(){
+    if(enginePlugin.requestInstallPermission) enginePlugin.requestInstallPermission().then(function(){ setTimeout(refreshEngine, 800); }).catch(function(){});
+  });
 }
 
 /* ---------- Self-updater ---------- */
@@ -1113,21 +1177,35 @@ function pollSelfUpdate(){
     }).catch(function(){});
   }, 400);
 }
+function startSelfUpdate(url){
+  if(!enginePlugin || typeof enginePlugin.downloadAndInstallUpdate !== "function") return;
+  if(els.updateBannerLink.classList.contains("busy")) return;
+  els.updateBannerLink.textContent = "Checking...";
+  els.updateBannerLink.classList.add("busy");
+  if(els.updateProgressWrap) els.updateProgressWrap.hidden = false;
+  enginePlugin.downloadAndInstallUpdate({url: url}).then(function(res){
+    if(res && res.status === "need_permission"){
+      pendingAutoUpdateUrl = url;
+      resetUpdateBtn();
+      if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
+      if(els.updateBannerText) els.updateBannerText.textContent = "Allow 'Install unknown apps' — update resumes automatically";
+      setMsg("Turn on 'Allow from this source' and come back.");
+      return;
+    }
+    pendingAutoUpdateUrl = "";
+    pollSelfUpdate();
+  }).catch(function(err){
+    pendingAutoUpdateUrl = "";
+    resetUpdateBtn();
+    setMsg((err && err.message) || "Update failed.", true);
+  });
+}
 if(els.updateBannerLink){
   els.updateBannerLink.addEventListener("click", function(e){
     e.preventDefault();
     var url = els.updateBannerLink.href || "https://scropm7.vercel.app/ToxicVeinHost.apk";
-    if(enginePlugin && typeof enginePlugin.downloadAndInstallUpdate === "function" && installedApkCode >= 6){
-      if(els.updateBannerLink.classList.contains("busy")) return;
-      els.updateBannerLink.textContent = "Starting..."; els.updateBannerLink.classList.add("busy");
-      if(els.updateProgressWrap) els.updateProgressWrap.hidden = false;
-      enginePlugin.downloadAndInstallUpdate({url: url}).then(function(res){
-        if(res && res.status === "need_permission"){
-          resetUpdateBtn(); if(els.updateProgressWrap) els.updateProgressWrap.hidden = true;
-          setMsg("Turn on 'Allow from this source', then tap Update again."); return;
-        }
-        pollSelfUpdate();
-      }).catch(function(err){ resetUpdateBtn(); setMsg((err && err.message) || "Update failed.", true); });
+    if(enginePlugin && typeof enginePlugin.downloadAndInstallUpdate === "function" && getRealInstalledApkCode() >= 6){
+      startSelfUpdate(url);
       return;
     }
     copyTextSafe(url, "Link copied — paste in Chrome to update.");
@@ -1139,6 +1217,11 @@ function refreshEngine(){
   if(!enginePlugin) return Promise.resolve();
   return enginePlugin.getState().then(function(st){
     engine = Object.assign(engine, st || {});
+    if(pendingAutoUpdateUrl && engine.canInstallPackages){
+      var u = pendingAutoUpdateUrl;
+      pendingAutoUpdateUrl = "";
+      startSelfUpdate(u);
+    }
     renderAll();
   }).catch(function(){});
 }
@@ -1172,14 +1255,8 @@ function checkAppVersion(){
     .then(function(r){ return r.ok ? r.json() : null; })
     .then(function(v){
       if(!v) return;
-      if(els.appVersionTag && v.webVersion) els.appVersionTag.textContent = "v" + v.webVersion;
-      if(els.drawerVerTag && v.webVersion) els.drawerVerTag.textContent = "v" + v.webVersion;
-      if(els.downloadWrap && isNativeApp) els.downloadWrap.style.display = "none";
-      if(els.updateBanner && isNativeApp && v.apkVersionCode && installedApkCode > 0 && Number(v.apkVersionCode) > installedApkCode){
-        els.updateBanner.hidden = false;
-        els.updateBannerText.textContent = "New app update (v" + (v.apkVersion || v.apkVersionCode) + ")";
-        if(v.apkUrl) els.updateBannerLink.href = v.apkUrl;
-      }
+      latestVersionInfo = v;
+      evaluateUpdateBanner();
     }).catch(function(){});
 }
 
