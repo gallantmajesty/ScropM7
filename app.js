@@ -24,8 +24,8 @@ var els = {};
   "statusText","statusMeta","mainBtn","actionMsg","joinAddress","joinPort","copyAddrBtn",
   "playersOnline","ramWrap","ramUsed","playerNamesWrap","playerNames",
   "downloadWrap","appVersionTag",
-  "engineCard","setupDetails","setupSummaryPill","engineMsg","engHostName",
-  "step1Icon","step2Icon","step3Icon","engInstallBtn","engImportPlayitBtn","engImportRcloneBtn","engLog",
+  "engineCard","setupToggleBtn","setupBody","setupSummaryPill","engineMsg","engHostName",
+  "step1Icon","step2Icon","step3Icon","engInstallBtn","engImportPlayitBtn","engImportRcloneBtn","copyLogBtn","engLog",
   "memberList"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
@@ -220,12 +220,39 @@ function renderMembers(){
   }).join("");
 }
 
+var lastRenderedLog = "";
+function copyTextSafe(text, okMsg){
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){
+      setMsg(okMsg);
+    }).catch(function(){ fallbackCopy(text, okMsg); });
+  } else {
+    fallbackCopy(text, okMsg);
+  }
+}
+function fallbackCopy(text, okMsg){
+  try {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+    setMsg(okMsg);
+  } catch (e) {
+    setMsg("Long-press the log box to copy.", true);
+  }
+}
+
 function renderEngine(){
   if(!enginePlugin || !els.engineCard) return;
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready" : "Needs setup");
+  els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready" : "One-time");
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
     ? "This phone is ready — just tap Start Server above."
@@ -247,14 +274,13 @@ function renderEngine(){
   mark(els.step2Icon, els.engImportPlayitBtn, !!engine.hasPlayitCfg, "Change", "Pick file");
   mark(els.step3Icon, els.engImportRcloneBtn, !!engine.hasRcloneCfg, "Change", "Pick file");
 
-  if(els.engHostName && !els.engHostName.value && engine.hostName){
+  if(els.engHostName && document.activeElement !== els.engHostName && !els.engHostName.value && engine.hostName){
     els.engHostName.value = engine.hostName;
   }
-  if(els.engLog) els.engLog.textContent = engine.logTail || "No logs yet.";
-
-  if(ready && !setupAutoCollapsed && !engine.running){
-    els.setupDetails.open = false;
-    setupAutoCollapsed = true;
+  var nextLog = engine.logTail || "No logs yet.";
+  if(els.engLog && nextLog !== lastRenderedLog){
+    els.engLog.textContent = nextLog;
+    lastRenderedLog = nextLog;
   }
 }
 
@@ -302,7 +328,8 @@ els.mainBtn.addEventListener("click", function(){
     return;
   }
   if(enginePlugin && (!engine.hasPlayitCfg || !engine.hasRcloneCfg)){
-    if(els.setupDetails) els.setupDetails.open = true;
+    if(els.setupBody) els.setupBody.hidden = false;
+    if(els.setupToggleBtn) els.setupToggleBtn.setAttribute("aria-expanded", "true");
     setMsg("Open 'Host settings' below once to finish setup.", true);
     return;
   }
@@ -329,6 +356,19 @@ els.copyAddrBtn.addEventListener("click", function(){
   }
 });
 
+if(els.setupToggleBtn && els.setupBody){
+  els.setupToggleBtn.addEventListener("click", function(){
+    var open = els.setupBody.hidden;
+    els.setupBody.hidden = !open;
+    els.setupToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+}
+if(els.copyLogBtn){
+  els.copyLogBtn.addEventListener("click", function(){
+    var txt = (els.engLog && els.engLog.textContent) || "No logs yet.";
+    copyTextSafe(txt, "Log copied! Paste it in chat.");
+  });
+}
 if(enginePlugin){
   els.engInstallBtn.addEventListener("click", function(){
     setMsg("Installing server files — stay on Wi-Fi...");

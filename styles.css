@@ -188,14 +188,31 @@ main{display:grid;gap:14px}
   color:#bdf096;font-size:13px;font-weight:700;text-decoration:none;
 }
 .ver-tag{font-size:12px;color:rgba(216,232,208,.52)}
-.setup-card{padding:16px 18px}
+.setup-card{padding:14px 16px;backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(16,28,21,.92)}
 .setup-card[hidden]{display:none}
-.setup-head{
-  list-style:none;
+.setup-head-btn{
+  width:100%;
+  background:none;border:0;color:inherit;padding:4px 2px;
   display:flex;align-items:center;justify-content:space-between;
   font-size:16px;font-weight:750;cursor:pointer;
 }
-.setup-head::-webkit-details-marker{display:none}
+.setup-body{margin-top:8px}
+.setup-body[hidden]{display:none}
+.log-head{
+  margin-top:14px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:12px;font-weight:700;color:rgba(216,232,208,.75);
+}
+.mini-copy{padding:6px 12px;min-height:32px;font-size:12px}
+.engine-log{
+  margin:8px 0 0;padding:10px;
+  background:rgba(4,9,6,.9);
+  border:1px solid rgba(255,255,255,.12);
+  border-radius:12px;
+  color:#d9f5ca;font-size:11px;line-height:1.45;
+  max-height:220px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  user-select:text;-webkit-user-select:text;
+}
 .mini-pill{
   font-size:11px;font-weight:700;
   padding:4px 10px;border-radius:999px;

@@ -71,11 +71,11 @@
     </section>
 
     <section id="engineCard" class="card setup-card" hidden>
-      <details id="setupDetails">
-        <summary class="setup-head">
-          <span>Host settings</span>
-          <span id="setupSummaryPill" class="mini-pill">One-time</span>
-        </summary>
+      <button id="setupToggleBtn" class="setup-head-btn" type="button" aria-expanded="false">
+        <span>Host settings</span>
+        <span id="setupSummaryPill" class="mini-pill">One-time</span>
+      </button>
+      <div id="setupBody" class="setup-body" hidden>
         <p id="engineMsg" class="setup-sub">Finish these 3 steps once to host straight from your phone.</p>
 
         <div class="step-list">
@@ -118,11 +118,12 @@
           </div>
         </div>
 
-        <details class="log-drawer">
-          <summary>View log</summary>
-          <pre id="engLog" class="engine-log">No logs yet.</pre>
-        </details>
-      </details>
+        <div class="log-head">
+          <span>Engine log</span>
+          <button id="copyLogBtn" class="copy-btn mini-copy" type="button">Copy log</button>
+        </div>
+        <pre id="engLog" class="engine-log">No logs yet.</pre>
+      </div>
     </section>
 
     <section class="card hosts-card">
