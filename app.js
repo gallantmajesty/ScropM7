@@ -252,7 +252,8 @@ function renderEngine(){
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready" : "One-time");
+  var apkLabel = installedApkCode >= 4 ? "v2.0.1" : (installedApkCode === 3 ? "v2.0.0 (old)" : "web");
+  els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
     ? "This phone is ready — just tap Start Server above."
