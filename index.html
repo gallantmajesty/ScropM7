@@ -76,7 +76,7 @@
 
       <div id="downloadWrap" class="dl-row">
         <a id="downloadApkBtn" class="dl-link" href="https://scropm7.vercel.app/ToxicVeinHost.apk" target="_blank" rel="noopener">Download Android App</a>
-        <span id="appVersionTag" class="ver-tag">v2.0.7</span>
+        <span id="appVersionTag" class="ver-tag">v3.0.0</span>
       </div>
     </section>
 
@@ -110,11 +110,19 @@
               <span id="step2Icon" class="step-dot">2</span>
               <div>
                 <strong>Tunnel file</strong>
-                <small>playit.toml</small>
+                <small>Built-in automatically</small>
               </div>
             </div>
-            <button id="engImportPlayitBtn" class="step-btn" type="button">Pick file</button>
+            <button id="engImportPlayitBtn" class="step-btn" type="button">Change</button>
           </div>
+
+          <label class="toggle-row">
+            <div>
+              <strong>Auto-handoff standby</strong>
+              <small>Auto-host if current host leaves</small>
+            </div>
+            <input id="standbyToggle" type="checkbox">
+          </label>
         </div>
 
         <div class="log-head">
@@ -131,6 +139,36 @@
         <span class="ver-tag">Live time</span>
       </div>
       <div id="memberList" class="hosts-list"></div>
+    </section>
+
+    <section class="card analytics-card">
+      <div class="card-head">
+        <h2>Analytics</h2>
+        <div class="range-tabs" role="tablist">
+          <button class="range-tab active" data-range="24h" type="button">24h</button>
+          <button class="range-tab" data-range="7d" type="button">7d</button>
+          <button class="range-tab" data-range="30d" type="button">30d</button>
+        </div>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi-box"><span>Uptime</span><strong id="kpiUptime">0m</strong></div>
+        <div class="kpi-box"><span>Sessions</span><strong id="kpiSessions">0</strong></div>
+        <div class="kpi-box"><span>Avg run</span><strong id="kpiAvg">0m</strong></div>
+        <div class="kpi-box"><span>Peak RAM</span><strong id="kpiRam">—</strong></div>
+      </div>
+      <div id="analyticsBars" class="analytics-bars"></div>
+      <div id="sessionFeed" class="session-feed"></div>
+    </section>
+
+    <section class="card setup-card">
+      <button id="rulesToggleBtn" class="setup-head-btn" type="button" aria-expanded="false">
+        <span>Server rules</span>
+        <span class="mini-pill ready">Active</span>
+      </button>
+      <div id="rulesBody" class="setup-body" hidden>
+        <div id="rulesGrid" class="rules-grid"></div>
+        <p class="setup-sub">Edit anytime in Supabase → <code>tv_rules</code>. Applied automatically on next Start.</p>
+      </div>
     </section>
   </main>
 </div>

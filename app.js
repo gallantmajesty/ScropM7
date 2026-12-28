@@ -25,8 +25,9 @@ var els = {};
   "playersOnline","ramWrap","ramUsed","playerNamesWrap","playerNames",
   "downloadWrap","appVersionTag",
   "engineCard","setupToggleBtn","setupBody","setupSummaryPill","engineMsg","engHostName",
-  "step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","copyLogBtn","engLog",
-  "memberList"
+  "step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","standbyToggle","copyLogBtn","engLog",
+  "memberList","kpiUptime","kpiSessions","kpiAvg","kpiRam","analyticsBars","sessionFeed",
+  "rulesToggleBtn","rulesBody","rulesGrid"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
 function esc(s){
@@ -277,14 +278,15 @@ function renderEngine(){
   els.engineCard.hidden = false;
 
   var ready = phoneEngineReady();
-  var apkLabel = installedApkCode >= 10 ? "v2.0.7"
+  var apkLabel = installedApkCode >= 11 ? "v3.0.0"
+    : (installedApkCode === 10 ? "v2.0.7 (old)"
     : (installedApkCode === 9 ? "v2.0.6 (old)"
     : (installedApkCode === 8 ? "v2.0.5 (old)"
     : (installedApkCode === 7 ? "v2.0.4 (old)"
     : (installedApkCode === 6 ? "v2.0.3 (old)"
     : (installedApkCode === 5 ? "v2.0.2 (old)"
     : (installedApkCode === 4 ? "v2.0.1 (old)"
-    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web")))))));
+    : (installedApkCode === 3 ? "v2.0.0 (old)" : "web"))))))));
   els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
   els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
   els.engineMsg.textContent = ready
@@ -319,7 +321,109 @@ function renderEngine(){
 function renderAll(){
   renderStatus();
   renderMembers();
+  renderAnalytics();
+  renderRules();
   renderEngine();
+}
+
+var selectedRange = "24h";
+var standbyPendingTimer = null;
+
+function rangeMs(r){
+  if(r === "24h") return 24 * 60 * 60 * 1000;
+  if(r === "7d") return 7 * 24 * 60 * 60 * 1000;
+  return 30 * 24 * 60 * 60 * 1000;
+}
+
+function fmtAgo(iso){
+  var t = new Date(iso).getTime();
+  if(isNaN(t)) return "";
+  var min = Math.max(0, Math.round((Date.now() - t) / 60000));
+  if(min < 1) return "now";
+  if(min < 60) return min + "m ago";
+  var h = Math.round(min / 60);
+  if(h < 48) return h + "h ago";
+  return Math.round(h / 24) + "d ago";
+}
+
+function renderAnalytics(){
+  if(!els.kpiUptime) return;
+  var host = currentHost();
+  var cutoff = Date.now() - rangeMs(selectedRange);
+  var list = (cloud.sessions || []).filter(function(s){
+    var t = new Date(s.started_at).getTime();
+    return !isNaN(t) && t >= cutoff;
+  });
+  var totalMin = 0, peakRam = 0;
+  var byHost = {};
+  list.forEach(function(s){
+    var m = sessionMinutes(s, host);
+    totalMin += m;
+    var r = Number(s.peak_ram_mb) || 0;
+    if(r > peakRam) peakRam = r;
+    var n = String(s.host_name || "Host");
+    byHost[n] = (byHost[n] || 0) + m;
+  });
+  els.kpiUptime.textContent = fmtMinutes(totalMin);
+  els.kpiSessions.textContent = String(list.length);
+  els.kpiAvg.textContent = list.length ? fmtMinutes(totalMin / list.length) : "0m";
+  els.kpiRam.textContent = peakRam ? (peakRam >= 1024 ? (peakRam/1024).toFixed(1)+" GB" : peakRam+" MB") : "—";
+
+  var hosts = Object.keys(byHost).sort(function(a,b){ return byHost[b] - byHost[a]; });
+  var maxM = hosts.length ? Math.max(1, byHost[hosts[0]]) : 1;
+  if(els.analyticsBars){
+    els.analyticsBars.innerHTML = hosts.length ? hosts.map(function(n){
+      var pct = Math.max(6, Math.round((byHost[n] / maxM) * 100));
+      return '<div class="bar-row"><div class="bar-top"><strong>'+esc(n)+'</strong><span>'+esc(fmtMinutes(byHost[n]))+'</span></div>'
+        + '<div class="bar-track"><div class="bar-fill" style="width:'+pct+'%"></div></div></div>';
+    }).join("") : '<div class="empty-text">No sessions in this range yet.</div>';
+  }
+  if(els.sessionFeed){
+    els.sessionFeed.innerHTML = list.slice(0, 8).map(function(s){
+      var m = fmtMinutes(sessionMinutes(s, host));
+      var ram = s.peak_ram_mb ? (" • " + (s.peak_ram_mb >= 1024 ? (s.peak_ram_mb/1024).toFixed(1)+"G" : s.peak_ram_mb+"M")) : "";
+      return '<div class="feed-item"><span><strong>'+esc(s.host_name || "Host")+'</strong> '+esc(fmtAgo(s.started_at))+'</span><span>'+esc(m)+esc(ram)+'</span></div>';
+    }).join("");
+  }
+}
+
+function renderRules(){
+  if(!els.rulesGrid) return;
+  var r = cloud.rules;
+  if(!r){ els.rulesGrid.innerHTML = '<div class="empty-text">Loading rules...</div>'; return; }
+  var items = [
+    ["Max players", r.max_players],
+    ["View distance", r.view_distance],
+    ["Sim distance", r.sim_distance],
+    ["Backups kept", r.keep_backups],
+    ["SelfTP default off", r.selftp_default_off ? "Yes" : "No"],
+    ["Block deathpos", r.block_deathpos ? "Yes" : "No"]
+  ];
+  els.rulesGrid.innerHTML = items.map(function(p){
+    return '<div class="rule-chip"><span>'+esc(p[0])+'</span><strong>'+esc(p[1])+'</strong></div>';
+  }).join("");
+}
+
+function maybeAutoHandoff(){
+  if(!els.standbyToggle || !els.standbyToggle.checked) return;
+  if(!cloud.ok || !phoneEngineReady() || engine.running) return;
+  var host = currentHost();
+  var stale = isStale();
+  if(host && !stale){
+    if(standbyPendingTimer){ clearTimeout(standbyPendingTimer); standbyPendingTimer = null; }
+    return;
+  }
+  if(standbyPendingTimer) return;
+  // Random small delay (3-10s) so multiple standby phones don't collide
+  var delay = 3000 + Math.floor(Math.random() * 7000);
+  setMsg("Standby ready — taking over hosting in " + Math.round(delay/1000) + "s...");
+  standbyPendingTimer = setTimeout(function(){
+    standbyPendingTimer = null;
+    if(!els.standbyToggle.checked || engine.running) return;
+    if(currentHost() && !isStale()) return;
+    var name = (els.engHostName && els.engHostName.value.trim()) || engine.hostName || "AndroidHost";
+    enginePlugin.startHost({hostName: name, joinAddress: DEFAULT_JOIN}).then(refreshEngine).catch(function(){});
+  }, delay);
 }
 
 /* ---------- actions ---------- */
@@ -395,6 +499,31 @@ if(els.setupToggleBtn && els.setupBody){
     els.setupToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
   });
 }
+if(els.rulesToggleBtn && els.rulesBody){
+  els.rulesToggleBtn.addEventListener("click", function(){
+    var open = els.rulesBody.hidden;
+    els.rulesBody.hidden = !open;
+    els.rulesToggleBtn.setAttribute("aria-expanded", open ? "true" : "false");
+  });
+}
+if(els.standbyToggle){
+  try { els.standbyToggle.checked = localStorage.getItem("tv_standby") === "1"; } catch(e){}
+  els.standbyToggle.addEventListener("change", function(){
+    try { localStorage.setItem("tv_standby", els.standbyToggle.checked ? "1" : "0"); } catch(e){}
+    if(els.standbyToggle.checked) maybeAutoHandoff();
+    else if(standbyPendingTimer){ clearTimeout(standbyPendingTimer); standbyPendingTimer = null; }
+  });
+}
+Array.prototype.forEach.call(document.querySelectorAll(".range-tab"), function(btn){
+  btn.addEventListener("click", function(){
+    selectedRange = btn.getAttribute("data-range") || "24h";
+    Array.prototype.forEach.call(document.querySelectorAll(".range-tab"), function(b){
+      b.classList.toggle("active", b === btn);
+    });
+    renderAnalytics();
+  });
+});
+
 if(els.copyLogBtn){
   els.copyLogBtn.addEventListener("click", function(){
     var txt = (els.engLog && els.engLog.textContent) || "No logs yet.";
@@ -434,8 +563,8 @@ function sync(){
   if(!cloudOn){ renderAll(); return Promise.resolve(); }
   return Promise.all([
     sbGet("tv_status?id=eq.1&select=*"),
-    sbGet("tv_rules?id=eq.1&select=max_players"),
-    sbGet("tv_sessions?select=id,host_name,started_at,ended_at,duration_min&order=started_at.desc&limit=500")
+    sbGet("tv_rules?id=eq.1&select=*"),
+    sbGet("tv_sessions?select=id,host_name,started_at,ended_at,duration_min,peak_ram_mb&order=started_at.desc&limit=500")
   ]).then(function(res){
     cloud.status = (res[0] && res[0][0]) || null;
     cloud.rules = (res[1] && res[1][0]) || null;
@@ -443,6 +572,7 @@ function sync(){
     cloud.ok = true;
     cloud.error = "";
     renderAll();
+    maybeAutoHandoff();
   }).catch(function(e){
     cloud.ok = false;
     cloud.error = e && e.message ? e.message : "Offline";
