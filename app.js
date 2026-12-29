@@ -16,8 +16,11 @@ var engine = { installed:false, hasPlayitCfg:false, running:false, state:"idle",
 
 var apkUaMatch = (navigator.userAgent || "").match(/ToxicVeinAPK\/(\d+)/);
 var installedApkCode = apkUaMatch ? parseInt(apkUaMatch[1], 10) : 0;
-var isNativeApp = installedApkCode > 0 || !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+var isNativeApp = document.documentElement.classList.contains("mode-app")
+  || installedApkCode > 0
+  || !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
 var enginePlugin = (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ToxicVeinEngine) || null;
+var toastTimer = null;
 
 var selectedRange = "24h";
 var selectedMetric = "active";
@@ -45,7 +48,9 @@ var els = {};
   "analyticsBars","playerLeaderboard",
   "dbSearch","dbCountPill","dbTableBody","rulesGrid",
   "setupSummaryPill","engineMsg","engHostName","step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","standbyToggle","copyLogBtn","engLog",
-  "permChecklist","permNotifIcon","permNotifBtn","permBatIcon","permBatBtn","permInstIcon","permInstBtn"
+  "permChecklist","permNotifIcon","permNotifBtn","permBatIcon","permBatBtn","permInstIcon","permInstBtn",
+  "hostLockBanner","webNavDot","webHeroDot","webHeroStatus","webJoinAddr","webCopyAddrBtn","webHostLockNote",
+  "webApkVer","webLiveBadge","webHostName","webPlayersOnline","webRamUsed","webViewDist","webPlayerChips","webTopHosts","webToast"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
 function esc(s){
@@ -154,9 +159,16 @@ function parsePlayerNames(){
   return [];
 }
 function setMsg(text, bad){
-  if(!els.actionMsg) return;
-  els.actionMsg.textContent = text || "";
-  els.actionMsg.className = "feedback" + (bad ? " bad" : "");
+  if(els.actionMsg){
+    els.actionMsg.textContent = text || "";
+    els.actionMsg.className = "feedback" + (bad ? " bad" : "");
+  }
+  if(document.documentElement.classList.contains("mode-web") && els.webToast && text){
+    els.webToast.textContent = text;
+    els.webToast.hidden = false;
+    if(toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ els.webToast.hidden = true; }, 2800);
+  }
 }
 function copyTextSafe(text, okMsg){
   if(navigator.clipboard && navigator.clipboard.writeText){
@@ -285,7 +297,7 @@ function showPage(name){
     var el = document.getElementById("page-" + p);
     if(el) el.hidden = (p !== name);
   });
-  Array.prototype.forEach.call(document.querySelectorAll(".nav-item"), function(b){
+  Array.prototype.forEach.call(document.querySelectorAll(".nav-item, .web-link"), function(b){
     b.classList.toggle("active", b.getAttribute("data-page") === name);
   });
   setDrawer(false);
@@ -295,7 +307,7 @@ function showPage(name){
 if(els.menuBtn) els.menuBtn.addEventListener("click", function(){ setDrawer(true); });
 if(els.drawerCloseBtn) els.drawerCloseBtn.addEventListener("click", function(){ setDrawer(false); });
 if(els.drawerBackdrop) els.drawerBackdrop.addEventListener("click", function(){ setDrawer(false); });
-Array.prototype.forEach.call(document.querySelectorAll(".nav-item"), function(b){
+Array.prototype.forEach.call(document.querySelectorAll(".nav-item, .web-link"), function(b){
   b.addEventListener("click", function(){ showPage(b.getAttribute("data-page") || "home"); });
 });
 Array.prototype.forEach.call(document.querySelectorAll("[data-goto]"), function(b){
@@ -338,6 +350,11 @@ function renderStatus(){
     setStage(els.stageBedrock, !!engine.bdsReady, "Bedrock", engine.signalingReady ? "Finishing" : "Bedrock");
   }
 
+  if(els.hostLockBanner) els.hostLockBanner.hidden = true;
+
+  var isOwnLive = !!(enginePlugin && engine.running && (engine.state === "hosting" || engine.state === "starting"));
+  var otherHosting = !!(host && !stale && !engine.running);
+
   if(!cloudOn){
     els.statusDot.className = "dot off"; els.livePill.className = "status-pill off";
     els.livePill.textContent = "NO CONFIG"; els.statusText.textContent = "Not connected";
@@ -361,18 +378,60 @@ function renderStatus(){
     els.livePill.textContent = "SAVING"; els.statusText.textContent = "Saving world...";
     els.statusMeta.textContent = engine.message || "Uploading backup...";
     els.mainBtn.textContent = "Saving..."; els.mainBtn.className = "big-btn stop"; els.mainBtn.disabled = true;
-  } else if((engine.running && engine.state === "hosting") || (host && !stale)){
-    var liveName = (engine.running && engine.activeHost) ? engine.activeHost : host;
+  } else if(isOwnLive){
+    var myName = engine.activeHost || host || "You";
     els.statusDot.className = "dot on"; els.livePill.className = "status-pill on";
-    els.livePill.textContent = "LIVE"; els.statusText.textContent = liveName ? (liveName + " is hosting") : "Server is LIVE";
+    els.livePill.textContent = "LIVE"; els.statusText.textContent = myName + " (this phone) is hosting";
     els.statusMeta.textContent = "Tap Copy above and join " + DEFAULT_HOST;
     els.mainBtn.textContent = "Stop Server"; els.mainBtn.className = "big-btn stop"; els.mainBtn.disabled = false;
+  } else if(otherHosting){
+    els.statusDot.className = "dot on"; els.livePill.className = "status-pill on";
+    els.livePill.textContent = "LIVE"; els.statusText.textContent = host + " is hosting";
+    els.statusMeta.textContent = "Join " + DEFAULT_HOST + " : " + DEFAULT_PORT;
+    els.mainBtn.textContent = host + " is hosting (locked)";
+    els.mainBtn.className = "big-btn locked";
+    els.mainBtn.disabled = true;
+    if(els.hostLockBanner){
+      els.hostLockBanner.hidden = false;
+      els.hostLockBanner.textContent = host + " has started the server. To continue or take over, " + host + " needs to stop their server first.";
+    }
   } else {
     els.statusDot.className = "dot off"; els.livePill.className = "status-pill off";
     els.livePill.textContent = "OFFLINE";
     els.statusText.textContent = host && stale ? (host + " disconnected") : "Server is Offline";
-    els.statusMeta.textContent = phoneEngineReady() ? "Tap Start Server to host from this phone." : "Tap Start Server to begin playing.";
+    els.statusMeta.textContent = phoneEngineReady() ? "Tap Start Server to host from this phone." : "Tap Start Server to set up & host on this phone.";
     els.mainBtn.textContent = "Start Server"; els.mainBtn.className = "big-btn start"; els.mainBtn.disabled = false;
+  }
+
+  // Update distinct Website Portal DOM (mode-web)
+  var webLive = !!(host && !stale);
+  var vdRule = (cloud.rules && cloud.rules.view_distance) ? cloud.rules.view_distance : 32;
+  if(els.webNavDot) els.webNavDot.className = "dot " + (webLive ? "on" : (cloud.ok ? "off" : "warn"));
+  if(els.webHeroDot) els.webHeroDot.className = "dot " + (webLive ? "on" : (cloud.ok ? "off" : "warn"));
+  if(els.webHeroStatus){
+    els.webHeroStatus.textContent = !cloud.ok ? "Connecting to server status..."
+      : (webLive ? ("LIVE • Hosted by " + host) : (host && stale ? (host + " disconnected • Offline") : "OFFLINE • Ready for any Android host"));
+  }
+  if(els.webJoinAddr) els.webJoinAddr.textContent = addr.host;
+  if(els.webLiveBadge){
+    els.webLiveBadge.className = "status-pill " + (webLive ? "on" : "off");
+    els.webLiveBadge.textContent = webLive ? "LIVE" : "OFFLINE";
+  }
+  if(els.webHostName) els.webHostName.textContent = webLive ? host : "No one hosting";
+  if(els.webPlayersOnline) els.webPlayersOnline.textContent = online + " / " + maxPlayers;
+  if(els.webRamUsed) els.webRamUsed.textContent = ramTxt || "—";
+  if(els.webViewDist) els.webViewDist.textContent = "Up to " + vdRule + " chunks (in Minecraft)";
+  if(els.webPlayerChips){
+    els.webPlayerChips.hidden = names.length === 0;
+    els.webPlayerChips.innerHTML = names.map(function(n){ return '<span class="chip">'+esc(n)+'</span>'; }).join("");
+  }
+  if(els.webHostLockNote){
+    if(webLive){
+      els.webHostLockNote.hidden = false;
+      els.webHostLockNote.textContent = host + " has started the server. To continue or host next, " + host + " needs to stop their own server from the ToxicVein app first.";
+    } else {
+      els.webHostLockNote.hidden = true;
+    }
   }
 }
 
@@ -402,7 +461,7 @@ function renderMembers(unified){
     if(totals[b].live && !totals[a].live) return 1;
     return totals[b].uptime - totals[a].uptime;
   });
-  els.memberList.innerHTML = names.length ? names.slice(0, 5).map(function(n){
+  var htmlRows = names.length ? names.slice(0, 5).map(function(n){
     var t = totals[n];
     var sub = t.runs + " saved" + (t.unclosed ? " • " + t.unclosed + " no stop" : "")
       + (t.hasActive ? " • " + fmtMinutes(t.active) + " active" : "");
@@ -411,6 +470,8 @@ function renderMembers(unified){
       + '<span class="host-time">'+(t.runs || t.live ? esc(fmtMinutes(t.uptime)) : "—")+'</span>'
       + '</div>';
   }).join("") : '<div class="empty-text">No sessions yet.</div>';
+  if(els.memberList) els.memberList.innerHTML = htmlRows;
+  if(els.webTopHosts) els.webTopHosts.innerHTML = names.length ? htmlRows : '<div class="empty-text">No sessions yet.</div>';
 }
 
 /* ---------- YouTube Studio Analytics Engine ---------- */
@@ -932,6 +993,7 @@ function evaluateUpdateBanner(){
   if(!v) return;
   if(els.appVersionTag && v.webVersion) els.appVersionTag.textContent = "v" + v.webVersion;
   if(els.drawerVerTag && v.webVersion) els.drawerVerTag.textContent = "v" + v.webVersion;
+  if(els.webApkVer && v.apkVersion) els.webApkVer.textContent = "v" + v.apkVersion;
   if(els.downloadWrap && isNativeApp) els.downloadWrap.style.display = "none";
 
   var realCode = getRealInstalledApkCode();
@@ -956,14 +1018,15 @@ function renderEngine(){
   var ready = phoneEngineReady();
   var realCode = getRealInstalledApkCode();
   var apkLabel = engine.apkVersionName ? ("v" + engine.apkVersionName)
-    : (realCode >= 13 ? "v3.0.2"
+    : (realCode >= 14 ? "v3.0.3"
+    : (realCode === 13 ? "v3.0.2"
     : (realCode === 12 ? "v3.0.1"
     : (realCode === 11 ? "v3.0.0"
     : (realCode === 10 ? "v2.0.7 (old)"
     : (realCode === 9 ? "v2.0.6 (old)"
     : (realCode === 8 ? "v2.0.5 (old)"
     : (realCode === 7 ? "v2.0.4 (old)"
-    : (realCode === 6 ? "v2.0.3 (old)" : "web"))))))));
+    : (realCode === 6 ? "v2.0.3 (old)" : "web")))))))));
   if(els.setupSummaryPill){
     els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
     els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
@@ -1026,6 +1089,8 @@ function renderAll(){
 }
 
 function maybeAutoHandoff(){
+  // Auto-handoff is strictly OPT-IN (OFF by default) and NEVER runs on website browsers.
+  if(!isNativeApp || !enginePlugin) return;
   if(!els.standbyToggle || !els.standbyToggle.checked) return;
   if(!cloud.ok || !phoneEngineReady() || engine.running) return;
   var host = currentHost();
@@ -1035,10 +1100,10 @@ function maybeAutoHandoff(){
   }
   if(standbyPendingTimer) return;
   var delay = 3000 + Math.floor(Math.random() * 7000);
-  setMsg("Standby ready — taking over in " + Math.round(delay/1000) + "s...");
+  setMsg("Standby ON — taking over in " + Math.round(delay/1000) + "s...");
   standbyPendingTimer = setTimeout(function(){
     standbyPendingTimer = null;
-    if(!els.standbyToggle.checked || engine.running) return;
+    if(!isNativeApp || !els.standbyToggle.checked || engine.running) return;
     if(currentHost() && !isStale()) return;
     var name = (els.engHostName && els.engHostName.value.trim()) || engine.hostName || "AndroidHost";
     enginePlugin.startHost({hostName: name, joinAddress: DEFAULT_JOIN}).then(refreshEngine).catch(function(){});
@@ -1046,20 +1111,19 @@ function maybeAutoHandoff(){
 }
 
 /* ---------- Events ---------- */
-els.mainBtn.addEventListener("click", function(){
+if(els.mainBtn) els.mainBtn.addEventListener("click", function(){
   var host = currentHost();
   var live = !!(host && !isStale());
 
-  if(live || (enginePlugin && engine.running && engine.state === "starting")){
+  // Only the device that started the server can stop it!
+  if(enginePlugin && engine.running && (engine.state === "hosting" || engine.state === "starting")){
     els.mainBtn.disabled = true;
-    if(enginePlugin && engine.running){
-      setMsg("Stopping server...");
-      enginePlugin.stopHost().then(refreshEngine).catch(function(e){ setMsg(e.message, true); });
-      return;
-    }
-    sbInsert("tv_commands", {command_text:"HOST_STOP", issued_by:host, status:"queued"})
-      .then(function(){ setMsg("Stopping server..."); return sync(); })
-      .catch(function(e){ setMsg(e.message, true); renderStatus(); });
+    setMsg("Stopping server...");
+    enginePlugin.stopHost().then(refreshEngine).catch(function(e){ setMsg(e.message, true); });
+    return;
+  }
+  if(live){
+    setMsg(host + " has started the server. Only " + host + " can stop it first.", true);
     return;
   }
   if(enginePlugin && !engine.installed){
@@ -1081,13 +1145,13 @@ els.mainBtn.addEventListener("click", function(){
     setMsg("Pick your tunnel file once in Host Settings.", true);
     return;
   }
-  els.mainBtn.disabled = true;
-  sbInsert("tv_commands", {command_text:"HOST_START", issued_by:"host", status:"queued"})
-    .then(function(){ setMsg("Start request sent!"); return sync(); })
-    .catch(function(e){ setMsg(e.message, true); renderStatus(); });
+  setMsg("Open ToxicVein Host on Android to start the server.");
 });
 
-els.copyAddrBtn.addEventListener("click", function(){
+if(els.copyAddrBtn) els.copyAddrBtn.addEventListener("click", function(){
+  copyTextSafe(DEFAULT_HOST, "Copied: " + DEFAULT_HOST + " (Port " + DEFAULT_PORT + ")");
+});
+if(els.webCopyAddrBtn) els.webCopyAddrBtn.addEventListener("click", function(){
   copyTextSafe(DEFAULT_HOST, "Copied: " + DEFAULT_HOST + " (Port " + DEFAULT_PORT + ")");
 });
 
@@ -1117,11 +1181,12 @@ if(els.copyLogBtn) els.copyLogBtn.addEventListener("click", function(){ copyText
 
 if(els.standbyToggle){
   try {
-    var sv = localStorage.getItem("tv_standby");
-    els.standbyToggle.checked = (sv === null) ? true : (sv === "1");
-  } catch(e){ els.standbyToggle.checked = true; }
+    // Fresh key v2 so EVERY device resets to OFF by default (no surprise auto-start!)
+    var sv = localStorage.getItem("tv_standby_v2");
+    els.standbyToggle.checked = (sv === "1");
+  } catch(e){ els.standbyToggle.checked = false; }
   els.standbyToggle.addEventListener("change", function(){
-    try { localStorage.setItem("tv_standby", els.standbyToggle.checked ? "1" : "0"); } catch(e){}
+    try { localStorage.setItem("tv_standby_v2", els.standbyToggle.checked ? "1" : "0"); } catch(e){}
     if(els.standbyToggle.checked) maybeAutoHandoff();
     else if(standbyPendingTimer){ clearTimeout(standbyPendingTimer); standbyPendingTimer = null; }
   });

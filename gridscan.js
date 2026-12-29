@@ -461,6 +461,9 @@
     wake();
   }
 
+  if (document.documentElement.classList.contains("mode-web")) {
+    return;
+  }
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", initGridScan);
   } else {

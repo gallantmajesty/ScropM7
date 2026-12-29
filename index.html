@@ -8,16 +8,30 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="ToxicVein">
-<title>ToxicVein</title>
+<title>ToxicVein — Rotating Bedrock Server</title>
+<script>
+(function(){
+  var q = /[?&]mode=(web|app)\b/.exec(location.search);
+  var uaApk = /ToxicVeinAPK\/\d+/.test(navigator.userAgent || "");
+  var cap = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+  var mode = q ? q[1] : ((uaApk || cap) ? "app" : "web");
+  document.documentElement.classList.add("mode-" + mode);
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-512.png">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<!-- App-only WebGL GridScan background (hidden on website) -->
 <div id="gridScanBg" class="grid-scan-bg" aria-hidden="true">
   <canvas class="grid-scan-canvas"></canvas>
 </div>
+<!-- Website-only clean editorial backdrop -->
+<div class="web-bg" aria-hidden="true"></div>
+
+<!-- APP-ONLY Slide-out Drawer -->
 <div id="drawerBackdrop" class="drawer-backdrop" hidden></div>
 <aside id="navDrawer" class="nav-drawer" aria-hidden="true">
   <div class="drawer-head">
@@ -35,13 +49,32 @@
     <button id="navSettingsBtn" class="nav-item" data-page="settings" type="button" hidden>⚙️ Host Settings</button>
   </nav>
   <div class="drawer-foot">
-    <span id="drawerVerTag" class="ver-tag">v3.3.0</span>
+    <span id="drawerVerTag" class="ver-tag">v3.4.0</span>
     <span class="ver-tag">analyzing-demographic.tun.ply.gg</span>
   </div>
 </aside>
 
+<!-- WEBSITE-ONLY Horizontal Top Navbar -->
+<header class="web-nav">
+  <div class="web-nav-inner">
+    <div class="web-brand">
+      <span class="web-logo-mark">TV</span>
+      <strong>ToxicVein</strong>
+      <span id="webNavDot" class="dot off"></span>
+    </div>
+    <nav class="web-links" aria-label="Primary">
+      <button class="web-link active" data-page="home" type="button">Overview</button>
+      <button class="web-link" data-page="analytics" type="button">Analytics</button>
+      <button class="web-link" data-page="database" type="button">Database</button>
+      <button class="web-link" data-page="rules" type="button">Rules</button>
+    </nav>
+    <a class="web-cta-btn" href="https://scropm7.vercel.app/ToxicVeinHost.apk" target="_blank" rel="noopener">Get Android App</a>
+  </div>
+</header>
+
 <div class="shell">
-  <header class="topbar">
+  <!-- APP-ONLY Compact Topbar -->
+  <header class="topbar app-only">
     <div class="brand">
       <button id="menuBtn" class="icon-btn" type="button" aria-label="Open menu">☰</button>
       <span id="statusDot" class="dot off"></span>
@@ -60,15 +93,98 @@
     </div>
   </div>
 
-  <!-- PAGE: HOME -->
+  <!-- PAGE: HOME (Web Portal on browsers / 1-Tap Controller on APK) -->
   <main id="page-home" class="page active">
-    <section class="card hero">
+
+    <!-- WEBSITE HERO (shown only on mode-web) -->
+    <section class="web-only web-hero">
+      <div class="web-hero-grid">
+        <div class="web-hero-left">
+          <div class="web-eyebrow">
+            <span id="webHeroDot" class="dot off"></span>
+            <span id="webHeroStatus">Checking live server...</span>
+          </div>
+          <h1 class="web-display">Your friends' Minecraft world, hosted from any phone.</h1>
+          <p class="web-lead">Zero 24/7 PC. Zero monthly hosting bill. Any Android friend opens the app, taps Start, and everyone joins from Android, iPhone, or PC using the same address.</p>
+
+          <div class="web-ip-bar">
+            <div class="web-ip-text">
+              <span class="web-ip-lbl">Minecraft Bedrock Server</span>
+              <code id="webJoinAddr">analyzing-demographic.tun.ply.gg</code>
+              <span class="web-ip-port">Port 19132</span>
+            </div>
+            <button id="webCopyAddrBtn" class="web-btn-primary" type="button">Copy Address</button>
+          </div>
+
+          <div id="webHostLockNote" class="web-lock-banner" hidden></div>
+
+          <div class="web-actions">
+            <a class="web-btn-solid" href="https://scropm7.vercel.app/ToxicVeinHost.apk" target="_blank" rel="noopener">Download Android APK <span id="webApkVer">v3.0.3</span></a>
+            <button class="web-btn-ghost" data-goto="analytics" type="button">View Live Analytics →</button>
+          </div>
+        </div>
+
+        <div class="web-hero-right">
+          <div class="web-panel">
+            <div class="web-panel-head">
+              <strong>Live Server Status</strong>
+              <span id="webLiveBadge" class="status-pill off">OFFLINE</span>
+            </div>
+            <div class="web-stat-rows">
+              <div class="web-stat-row">
+                <span>Current host</span>
+                <strong id="webHostName">No one hosting</strong>
+              </div>
+              <div class="web-stat-row">
+                <span>Players online</span>
+                <strong id="webPlayersOnline">0 / 5</strong>
+              </div>
+              <div class="web-stat-row">
+                <span>Memory usage</span>
+                <strong id="webRamUsed">—</strong>
+              </div>
+              <div class="web-stat-row">
+                <span>Render distance</span>
+                <strong id="webViewDist">Client controlled (up to 32)</strong>
+              </div>
+            </div>
+            <div id="webPlayerChips" class="player-chips web-chips" hidden></div>
+            <div class="web-mini-hosts">
+              <div class="web-mini-head">
+                <span>Top Hosts (verified)</span>
+                <button class="text-link-btn" data-goto="database" type="button">Database →</button>
+              </div>
+              <div id="webTopHosts" class="hosts-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="web-features">
+        <div class="web-feat-card">
+          <h3>Cloud-Synced World</h3>
+          <p>World saves live in private cloud storage with rolling backups and quiet 10-minute background saves that never kick players.</p>
+        </div>
+        <div class="web-feat-card">
+          <h3>Your Own Render Distance</h3>
+          <p>Server unlocks up to 32 chunks so every player picks the distance their own phone handles best right inside Minecraft.</p>
+        </div>
+        <div class="web-feat-card">
+          <h3>Pure Vanilla + SelfTP</h3>
+          <p>Client shaders and addons are blocked automatically for fair play. Built-in <code>/selftp</code>, <code>/tpto</code>, <code>/tpend</code>, and OP stay ready.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- APP HERO (shown only on mode-app) -->
+    <section class="app-only card hero">
       <h2 id="statusText" class="hero-title">Checking server...</h2>
       <p id="statusMeta" class="hero-sub">Connecting...</p>
 
       <div class="hero-action">
         <button id="mainBtn" class="big-btn start" type="button" disabled>Start Server</button>
       </div>
+      <div id="hostLockBanner" class="lock-note" hidden></div>
       <div id="liveStages" class="stages-row" hidden>
         <span id="stageWorld" class="stage-pill">World</span>
         <span id="stageTunnel" class="stage-pill">Tunnel</span>
@@ -103,11 +219,11 @@
 
       <div id="downloadWrap" class="dl-row">
         <a id="downloadApkBtn" class="dl-link" href="https://scropm7.vercel.app/ToxicVeinHost.apk" target="_blank" rel="noopener">Download Android App</a>
-        <span id="appVersionTag" class="ver-tag">v3.3.0</span>
+        <span id="appVersionTag" class="ver-tag">v3.4.0</span>
       </div>
     </section>
 
-    <section class="card hosts-card">
+    <section class="app-only card hosts-card">
       <div class="card-head">
         <div>
           <h2>Top Hosts</h2>
@@ -139,7 +255,6 @@
 
       <div id="legacyNotice" class="integrity-note" hidden></div>
 
-      <!-- YouTube Studio 4-tab KPI strip -->
       <div class="yt-metric-strip" role="tablist">
         <button class="yt-tab active" data-metric="active" type="button">
           <span class="yt-tab-label">Active play</span>
@@ -163,7 +278,6 @@
         </button>
       </div>
 
-      <!-- Interactive scrubbable chart -->
       <div class="chart-card yt-chart-card">
         <div class="chart-head">
           <div>
@@ -177,55 +291,54 @@
       </div>
     </section>
 
-    <!-- YouTube Studio Realtime panel -->
-    <section class="card analytics-card">
-      <div class="card-head">
-        <div class="rt-title-wrap">
-          <span id="rtPulseDot" class="rt-dot"></span>
-          <div>
-            <h2>Realtime</h2>
-            <p id="rtStatusSub" class="sub-hint">Updating live every 4s</p>
+    <div class="analytics-split">
+      <section class="card analytics-card">
+        <div class="card-head">
+          <div class="rt-title-wrap">
+            <span id="rtPulseDot" class="rt-dot"></span>
+            <div>
+              <h2>Realtime</h2>
+              <p id="rtStatusSub" class="sub-hint">Updating live every 4s</p>
+            </div>
+          </div>
+          <span id="rtPlayersNow" class="rt-big">0</span>
+        </div>
+        <div id="rtPlayersStrip" class="player-chips rt-chips" hidden></div>
+
+        <div class="eff-block">
+          <div class="eff-labels">
+            <span id="effActiveLbl">Active play: —</span>
+            <span id="effIdleLbl">Idle wait: —</span>
+          </div>
+          <div class="eff-track">
+            <div id="effActiveFill" class="eff-fill active" style="width:0%"></div>
+            <div id="effIdleFill" class="eff-fill idle" style="width:0%"></div>
           </div>
         </div>
-        <span id="rtPlayersNow" class="rt-big">0</span>
-      </div>
-      <div id="rtPlayersStrip" class="player-chips rt-chips" hidden></div>
 
-      <div class="eff-block">
-        <div class="eff-labels">
-          <span id="effActiveLbl">Active play: —</span>
-          <span id="effIdleLbl">Idle wait: —</span>
+        <div class="spark-head">
+          <span>Recent activity • Players online</span>
+          <span id="sparkRangeLbl" class="ver-tag">Last 60m</span>
         </div>
-        <div class="eff-track">
-          <div id="effActiveFill" class="eff-fill active" style="width:0%"></div>
-          <div id="effIdleFill" class="eff-fill idle" style="width:0%"></div>
+        <div id="rtSparkline" class="rt-sparkline"></div>
+      </section>
+
+      <section class="card analytics-card">
+        <div class="card-head">
+          <div>
+            <h2>Host Efficiency</h2>
+            <p class="sub-hint">Active play vs uptime • Peak RAM • Exact cloud sync</p>
+          </div>
         </div>
-      </div>
+        <div id="analyticsBars" class="analytics-bars"></div>
+      </section>
+    </div>
 
-      <div class="spark-head">
-        <span>Recent activity • Players online</span>
-        <span id="sparkRangeLbl" class="ver-tag">Last 60m</span>
-      </div>
-      <div id="rtSparkline" class="rt-sparkline"></div>
-    </section>
-
-    <!-- Top Hosts & Efficiency (Studio "Top content") -->
-    <section class="card analytics-card">
-      <div class="card-head">
-        <div>
-          <h2>Host Efficiency</h2>
-          <p class="sub-hint">Active play vs uptime • Peak RAM • Exact cloud sync</p>
-        </div>
-      </div>
-      <div id="analyticsBars" class="analytics-bars"></div>
-    </section>
-
-    <!-- Audience / Player Playtime -->
     <section class="card analytics-card">
       <div class="card-head">
         <div>
           <h2>Player Playtime</h2>
-          <p class="sub-hint">Real in-game time per player (tracked from APK v3.0.1)</p>
+          <p class="sub-hint">Real in-game time per player</p>
         </div>
       </div>
       <div id="playerLeaderboard" class="analytics-bars"></div>
@@ -323,10 +436,10 @@
         <label class="toggle-row">
           <div>
             <strong>Auto-handoff standby</strong>
-            <small>Auto-host if current host leaves</small>
+            <small>OFF by default • only auto-host if you turn this on</small>
           </div>
           <span class="switch">
-            <input id="standbyToggle" type="checkbox" checked>
+            <input id="standbyToggle" type="checkbox">
             <span class="switch-slider"></span>
           </span>
         </label>
@@ -374,6 +487,15 @@
     </section>
   </main>
 </div>
+
+<footer class="web-only web-footer">
+  <div class="web-footer-inner">
+    <span>ToxicVein Bedrock • <code>analyzing-demographic.tun.ply.gg:19132</code></span>
+    <span>iPhone players join directly in Minecraft &amp; check live status here</span>
+  </div>
+</footer>
+
+<div id="webToast" class="web-toast" hidden></div>
 
 <script src="config.js"></script>
 <script src="gridscan.js"></script>
