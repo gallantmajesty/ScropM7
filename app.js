@@ -1018,7 +1018,8 @@ function renderEngine(){
   var ready = phoneEngineReady();
   var realCode = getRealInstalledApkCode();
   var apkLabel = engine.apkVersionName ? ("v" + engine.apkVersionName)
-    : (realCode >= 14 ? "v3.0.3"
+    : (realCode >= 15 ? "v3.0.4"
+    : (realCode === 14 ? "v3.0.3"
     : (realCode === 13 ? "v3.0.2"
     : (realCode === 12 ? "v3.0.1"
     : (realCode === 11 ? "v3.0.0"
@@ -1026,7 +1027,7 @@ function renderEngine(){
     : (realCode === 9 ? "v2.0.6 (old)"
     : (realCode === 8 ? "v2.0.5 (old)"
     : (realCode === 7 ? "v2.0.4 (old)"
-    : (realCode === 6 ? "v2.0.3 (old)" : "web")))))))));
+    : (realCode === 6 ? "v2.0.3 (old)" : "web"))))))))));
   if(els.setupSummaryPill){
     els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
     els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
