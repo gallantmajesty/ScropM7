@@ -185,6 +185,14 @@
         <button id="mainBtn" class="big-btn start" type="button" disabled>Start Server</button>
       </div>
       <div id="hostLockBanner" class="lock-note" hidden></div>
+      <div id="syncProgressBox" class="sync-box" hidden>
+        <div class="sync-top">
+          <strong id="syncLabel">Saving world...</strong>
+          <span id="syncEtaPill" class="sync-eta">~20s left</span>
+        </div>
+        <div class="sync-track"><div id="syncBarFill" class="sync-fill" style="width:0%"></div></div>
+        <small id="syncSub" class="sync-sub">Syncing once — backup copies instantly in cloud</small>
+      </div>
       <div id="liveStages" class="stages-row" hidden>
         <span id="stageWorld" class="stage-pill">World</span>
         <span id="stageTunnel" class="stage-pill">Tunnel</span>

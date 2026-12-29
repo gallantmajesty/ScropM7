@@ -33,6 +33,9 @@ var lastTelemetryFetch = 0;
 var chartState = null;
 var latestVersionInfo = null;
 var pendingAutoUpdateUrl = "";
+var syncDoneTimer = null;
+var fastPollTimer = null;
+var stopStartedAt = 0;
 
 var els = {};
 [
@@ -50,7 +53,8 @@ var els = {};
   "setupSummaryPill","engineMsg","engHostName","step1Icon","step2Icon","engInstallBtn","engImportPlayitBtn","standbyToggle","copyLogBtn","engLog",
   "permChecklist","permNotifIcon","permNotifBtn","permBatIcon","permBatBtn","permInstIcon","permInstBtn",
   "hostLockBanner","webNavDot","webHeroDot","webHeroStatus","webJoinAddr","webCopyAddrBtn","webHostLockNote",
-  "webApkVer","webLiveBadge","webHostName","webPlayersOnline","webRamUsed","webViewDist","webPlayerChips","webTopHosts","webToast"
+  "webApkVer","webLiveBadge","webHostName","webPlayersOnline","webRamUsed","webViewDist","webPlayerChips","webTopHosts","webToast",
+  "syncProgressBox","syncLabel","syncEtaPill","syncBarFill","syncSub"
 ].forEach(function(id){ els[id] = document.getElementById(id); });
 
 function esc(s){
@@ -354,6 +358,56 @@ function renderStatus(){
 
   var isOwnLive = !!(enginePlugin && engine.running && (engine.state === "hosting" || engine.state === "starting"));
   var otherHosting = !!(host && !stale && !engine.running);
+
+  // Live Sync Progress + Timer / ETA bar while stopping (and brief "Sync done ✓" after!)
+  if(els.syncProgressBox){
+    var isStopping = !!(engine.running && engine.state === "stopping");
+    var isDone = (!engine.running && engine.syncStage === "done" && stopStartedAt > 0);
+    if(isStopping){
+      if(!stopStartedAt) stopStartedAt = Date.now();
+      if(syncDoneTimer){ clearTimeout(syncDoneTimer); syncDoneTimer = null; }
+      if(!fastPollTimer){
+        fastPollTimer = setInterval(refreshEngine, 700);
+      }
+      var pct = Math.max(0, Math.min(100, Number(engine.syncPct) || 0));
+      var stage = engine.syncStage || "saving";
+      var stageTxt = stage === "uploading" ? ("Uploading world... " + pct + "%")
+        : (stage === "packing" ? "Compressing world..."
+        : (stage === "backup" ? "Saving cloud backup..."
+        : "Flushing world chunks..."));
+      var elapsed = Math.max(0, Math.round((Date.now() - stopStartedAt) / 1000));
+      var eta = (typeof engine.syncEtaSec === "number" && engine.syncEtaSec > 0)
+        ? ("~" + engine.syncEtaSec + "s left")
+        : (elapsed + "s elapsed");
+      var subTxt = (engine.syncTotalMb > 0)
+        ? (engine.syncDoneMb + " / " + engine.syncTotalMb + " MB • Single upload + instant backup")
+        : (elapsed + "s elapsed • Please keep app open until Sync done");
+      els.syncProgressBox.hidden = false;
+      els.syncProgressBox.className = "sync-box";
+      if(els.syncLabel) els.syncLabel.textContent = stageTxt;
+      if(els.syncEtaPill) els.syncEtaPill.textContent = eta;
+      if(els.syncBarFill) els.syncBarFill.style.width = pct + "%";
+      if(els.syncSub) els.syncSub.textContent = subTxt;
+    } else if(isDone){
+      if(fastPollTimer){ clearInterval(fastPollTimer); fastPollTimer = null; }
+      els.syncProgressBox.hidden = false;
+      els.syncProgressBox.className = "sync-box done";
+      if(els.syncLabel) els.syncLabel.textContent = "Sync done ✓";
+      if(els.syncEtaPill) els.syncEtaPill.textContent = "100%";
+      if(els.syncBarFill) els.syncBarFill.style.width = "100%";
+      if(els.syncSub) els.syncSub.textContent = engine.message || "World saved safely to cloud.";
+      if(!syncDoneTimer){
+        syncDoneTimer = setTimeout(function(){
+          stopStartedAt = 0;
+          syncDoneTimer = null;
+          if(els.syncProgressBox) els.syncProgressBox.hidden = true;
+        }, 4500);
+      }
+    } else {
+      if(fastPollTimer){ clearInterval(fastPollTimer); fastPollTimer = null; }
+      els.syncProgressBox.hidden = true;
+    }
+  }
 
   if(!cloudOn){
     els.statusDot.className = "dot off"; els.livePill.className = "status-pill off";
@@ -1018,7 +1072,8 @@ function renderEngine(){
   var ready = phoneEngineReady();
   var realCode = getRealInstalledApkCode();
   var apkLabel = engine.apkVersionName ? ("v" + engine.apkVersionName)
-    : (realCode >= 15 ? "v3.0.4"
+    : (realCode >= 16 ? "v3.0.5"
+    : (realCode === 15 ? "v3.0.4"
     : (realCode === 14 ? "v3.0.3"
     : (realCode === 13 ? "v3.0.2"
     : (realCode === 12 ? "v3.0.1"
@@ -1027,7 +1082,7 @@ function renderEngine(){
     : (realCode === 9 ? "v2.0.6 (old)"
     : (realCode === 8 ? "v2.0.5 (old)"
     : (realCode === 7 ? "v2.0.4 (old)"
-    : (realCode === 6 ? "v2.0.3 (old)" : "web"))))))))));
+    : (realCode === 6 ? "v2.0.3 (old)" : "web")))))))))));
   if(els.setupSummaryPill){
     els.setupSummaryPill.textContent = engine.running ? engine.state.toUpperCase() : (ready ? "Ready • " + apkLabel : apkLabel);
     els.setupSummaryPill.className = "mini-pill" + (ready ? " ready" : "");
@@ -1292,6 +1347,56 @@ function refreshEngine(){
   }).catch(function(){});
 }
 function sync(){
+  // Live Sync Progress + Timer / ETA bar while stopping (and brief "Sync done ✓" after!)
+  if(els.syncProgressBox){
+    var isStopping = !!(engine.running && engine.state === "stopping");
+    var isDone = (!engine.running && engine.syncStage === "done" && stopStartedAt > 0);
+    if(isStopping){
+      if(!stopStartedAt) stopStartedAt = Date.now();
+      if(syncDoneTimer){ clearTimeout(syncDoneTimer); syncDoneTimer = null; }
+      if(!fastPollTimer){
+        fastPollTimer = setInterval(refreshEngine, 700);
+      }
+      var pct = Math.max(0, Math.min(100, Number(engine.syncPct) || 0));
+      var stage = engine.syncStage || "saving";
+      var stageTxt = stage === "uploading" ? ("Uploading world... " + pct + "%")
+        : (stage === "packing" ? "Compressing world..."
+        : (stage === "backup" ? "Saving cloud backup..."
+        : "Flushing world chunks..."));
+      var elapsed = Math.max(0, Math.round((Date.now() - stopStartedAt) / 1000));
+      var eta = (typeof engine.syncEtaSec === "number" && engine.syncEtaSec > 0)
+        ? ("~" + engine.syncEtaSec + "s left")
+        : (elapsed + "s elapsed");
+      var subTxt = (engine.syncTotalMb > 0)
+        ? (engine.syncDoneMb + " / " + engine.syncTotalMb + " MB • Single upload + instant backup")
+        : (elapsed + "s elapsed • Please keep app open until Sync done");
+      els.syncProgressBox.hidden = false;
+      els.syncProgressBox.className = "sync-box";
+      if(els.syncLabel) els.syncLabel.textContent = stageTxt;
+      if(els.syncEtaPill) els.syncEtaPill.textContent = eta;
+      if(els.syncBarFill) els.syncBarFill.style.width = pct + "%";
+      if(els.syncSub) els.syncSub.textContent = subTxt;
+    } else if(isDone){
+      if(fastPollTimer){ clearInterval(fastPollTimer); fastPollTimer = null; }
+      els.syncProgressBox.hidden = false;
+      els.syncProgressBox.className = "sync-box done";
+      if(els.syncLabel) els.syncLabel.textContent = "Sync done ✓";
+      if(els.syncEtaPill) els.syncEtaPill.textContent = "100%";
+      if(els.syncBarFill) els.syncBarFill.style.width = "100%";
+      if(els.syncSub) els.syncSub.textContent = engine.message || "World saved safely to cloud.";
+      if(!syncDoneTimer){
+        syncDoneTimer = setTimeout(function(){
+          stopStartedAt = 0;
+          syncDoneTimer = null;
+          if(els.syncProgressBox) els.syncProgressBox.hidden = true;
+        }, 4500);
+      }
+    } else {
+      if(fastPollTimer){ clearInterval(fastPollTimer); fastPollTimer = null; }
+      els.syncProgressBox.hidden = true;
+    }
+  }
+
   if(!cloudOn){ renderAll(); return Promise.resolve(); }
   var needTel = (Date.now() - lastTelemetryFetch >= 12000);
   var reqs = [
